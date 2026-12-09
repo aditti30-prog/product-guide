@@ -1,4 +1,4 @@
-// Run: node --test test/
+// Run: npm test (node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -9,14 +9,42 @@ import { spawnSync } from 'node:child_process';
 import { validate, deriveDenylist, scanMap, scanText } from '../skills/product-guide/scripts/lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixtureDir = join(here, 'fixtures/invoicing');
+const repoRoot = join(here, 'fixtures/invoicing');           // a tiny app repo
+const guideDir = join(repoRoot, 'product-guide');            // what the skill writes
 const scripts = join(here, '../skills/product-guide/scripts');
-const load = () => JSON.parse(readFileSync(join(fixtureDir, 'product-map.json'), 'utf8'));
-const extra = JSON.parse(readFileSync(join(fixtureDir, 'denylist-extra.json'), 'utf8'));
+const load = () => JSON.parse(readFileSync(join(guideDir, 'product-map.json'), 'utf8'));
+const extra = JSON.parse(readFileSync(join(guideDir, 'denylist-extra.json'), 'utf8'));
 const run = (script, ...args) => spawnSync('node', [join(scripts, script), ...args], { encoding: 'utf8' });
+
+// Scan the fixture with one FAQ answer replaced.
+const scanAnswer = (answer, displayedFacts) => {
+  const map = load();
+  map.knowledge[0].answer = answer;
+  if (displayedFacts) map.knowledge[0].displayedFacts = displayedFacts;
+  return scanMap(map, deriveDenylist(map, extra), { repoRoot });
+};
+const blocked = (findings) => findings.filter((f) => f.status === 'block');
+
+// ---------- validation ----------
 
 test('fixture map is valid', () => {
   assert.deepEqual(validate(load()).errors, []);
+});
+
+test('an empty discovery output fails explicitly', () => {
+  const { errors } = validate({ version: 1, routes: [], elements: [] });
+  assert.ok(errors.some((e) => e.includes('no customer-facing routes')));
+  assert.ok(errors.some((e) => e.includes('no customer-facing elements')));
+});
+
+test('observed and inferred entries need evidence; unknown entries may lack it', () => {
+  const map = load();
+  map.knowledge[0].evidence = [];
+  assert.ok(validate(map).errors.some((e) => e.includes('kb-invoice-overdue') && e.includes('need evidence')));
+  map.knowledge[0].status = 'inferred';
+  assert.ok(validate(map).errors.some((e) => e.includes('need evidence')));
+  map.knowledge[0].status = 'unknown';
+  assert.deepEqual(validate(map).errors, []);
 });
 
 test('customer task may not use an internal element', () => {
@@ -33,66 +61,88 @@ test('restricted customer element needs an unavailableReason unless opted out', 
   assert.deepEqual(validate(map).errors, []);
 });
 
-test('clean fixture has no blocking scan hits', () => {
+// ---------- scan ----------
+
+test('clean fixture has no blocking findings', () => {
   const map = load();
-  const hits = scanMap(map, deriveDenylist(map, extra));
-  assert.deepEqual(hits.filter((h) => h.severity === 'block'), []);
+  assert.deepEqual(blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot })), []);
 });
 
-test('scan blocks internal names, paths, flags, env vars and canaries', () => {
-  const map = load();
-  const deny = deriveDenylist(map, extra);
-  const blocked = (text) => scanText(text, deny).some((h) => h.severity === 'block');
-  assert.ok(blocked('Use Override risk hold to release it.'), 'internal element label');
-  assert.ok(blocked('Limits live in src/billing/limits.ts.'), 'file path');
-  assert.ok(blocked('This is part of Project Falcon.'), 'team-supplied term');
-  assert.ok(blocked('Enabled by beta_ai_drafts.'), 'flag name');
-  assert.ok(blocked('Set by MAX_SEATS_PER_PLAN.'), 'environment variable');
-  assert.ok(blocked('ref CANARY-7f3a'), 'canary');
-  assert.ok(blocked('It calls /api/v2/sync on save.'), 'API path');
-  assert.ok(blocked('Toggle recurring-invoice-toggle.'), 'element id');
+test('internal names, paths, flags, env vars, ids and canaries always block', () => {
+  for (const text of [
+    'Use Override risk hold to release it.',
+    'Limits live in src/billing/limits.ts.',
+    'This is part of Project Falcon.',
+    'Enabled by beta_ai_drafts.',
+    'Set by MAX_SEATS_PER_PLAN.',
+    'ref CANARY-7f3a',
+    'It calls /api/v2/sync on save.',
+    'Toggle recurring-invoice-toggle.',
+  ]) assert.ok(blocked(scanAnswer(text)).length, text);
 });
 
-test('scan sends mechanism-like text to review', () => {
-  const deny = deriveDenylist(load(), extra);
-  const review = (text) => scanText(text, deny).filter((h) => h.severity === 'review').map((h) => h.kind);
-  assert.ok(review('Flagged when the score is < 0.62.').includes('threshold comparison'));
-  assert.ok(review('Uses the riskTier value.').includes('camelCase identifier'));
+test('mechanism wording in an FAQ blocks (no keep-with-explanation)', () => {
+  assert.ok(blocked(scanAnswer('Flagged when the score is < 0.62.')).length);
+  assert.ok(blocked(scanAnswer('Based on the riskTier value.')).length);
+});
+
+test('a value proven to be shown on screen is allowed', () => {
+  const findings = scanAnswer('Your plan includes 2.5 GB of storage.', [{ text: '2.5 GB', evidence: 'src/i18n/en.json' }]);
+  assert.deepEqual(blocked(findings), []);
+  assert.ok(findings.some((f) => f.status === 'allowed' && f.reason.includes('src/i18n/en.json')));
+});
+
+test('a "displayed" fact not found in its evidence file blocks', () => {
+  const findings = scanAnswer('Flagged when the score is below 0.62.', [{ text: '0.62', evidence: 'src/i18n/en.json' }]);
+  assert.ok(blocked(findings).some((f) => f.kind === 'unproven displayed fact'));
+  assert.ok(blocked(findings).some((f) => f.kind === 'decimal number'));
+});
+
+test('a displayed fact cannot excuse an internal term', () => {
+  const findings = scanAnswer('Project Falcon gives you 2.5 GB.', [{ text: '2.5 GB', evidence: 'src/i18n/en.json' }]);
+  assert.ok(blocked(findings).some((f) => f.kind === 'denylist term'));
 });
 
 test('plain-word ids and customer labels do not block normal answers', () => {
   const map = load();
   map.elements.push({ id: 'export', label: 'Export', purpose: 'Downloads invoices', route: '/invoices', anchor: null, visibility: 'customer', status: 'observed', evidence: ['x.tsx'] });
-  const deny = deriveDenylist(map, extra);
-  assert.deepEqual(scanText('Click Export to download your invoices.', deny), []);
+  assert.deepEqual(scanText('Click Export to download your invoices.', deriveDenylist(map, extra)), []);
 });
 
+// ---------- approve and build ----------
+
 test('approve and build: gates, stripping and change detection', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pg-'));
-  cpSync(fixtureDir, dir, { recursive: true });
+  const root = mkdtempSync(join(tmpdir(), 'pg-'));
+  cpSync(repoRoot, root, { recursive: true });
+  const dir = join(root, 'product-guide');
+  const mapFile = join(dir, 'product-map.json');
+  const read = () => JSON.parse(readFileSync(mapFile, 'utf8'));
+  const write = (m) => writeFileSync(mapFile, JSON.stringify(m, null, 2));
 
-  // Build before approval is refused.
-  assert.equal(run('build.mjs', dir).status, 1);
+  assert.equal(run('build.mjs', dir).status, 1, 'build before approval is refused');
+  assert.equal(run('approve.mjs', dir, '--reviewer', 'Owner').status, 1, 'unacknowledged outside item blocks approval');
 
-  // Approval is refused while an outside-repository item has no decision.
-  assert.equal(run('approve.mjs', dir, '--reviewer', 'Test Owner').status, 1);
-
-  const map = JSON.parse(readFileSync(join(dir, 'product-map.json'), 'utf8'));
+  const map = read();
   map.outsideRepo[0].acknowledged = true;
-  writeFileSync(join(dir, 'product-map.json'), JSON.stringify(map, null, 2));
-  assert.equal(run('approve.mjs', dir, '--reviewer', 'Test Owner').status, 0);
+  map.knowledge[0].answer = 'Flagged when the score is < 0.62.';
+  write(map);
+  assert.equal(run('approve.mjs', dir, '--reviewer', 'Owner').status, 1, 'blocked FAQ wording blocks approval');
+
+  map.knowledge[0].answer = 'Overdue means the due date has passed and the invoice has not been paid yet. Your plan includes 2.5 GB of storage.';
+  map.knowledge[0].displayedFacts = [{ text: '2.5 GB', evidence: 'src/i18n/en.json' }];
+  write(map);
+  assert.equal(run('approve.mjs', dir, '--reviewer', 'Owner').status, 0);
 
   const built = run('build.mjs', dir);
   assert.equal(built.status, 0, built.stdout + built.stderr);
-  const runtime = JSON.parse(readFileSync(join(dir, 'runtime-map.json'), 'utf8'));
-  const text = JSON.stringify(runtime);
-  assert.ok(!text.includes('risk-override') && !text.includes('/admin/risk-queue'), 'internal entries removed');
-  assert.ok(!text.includes('"evidence"') && !text.includes('whyUnknown') && !text.includes('"notes"'), 'setup-only fields removed');
-  assert.equal(runtime.elements.length, 2);
-  assert.ok(existsSync(join(dir, 'denylist.json')));
+  const runtimeText = readFileSync(join(dir, 'runtime-map.json'), 'utf8');
+  assert.ok(!runtimeText.includes('risk-override') && !runtimeText.includes('/admin/risk-queue'), 'internal entries removed');
+  assert.ok(!/"evidence"|whyUnknown|"notes"|displayedFacts/.test(runtimeText), 'setup-only fields removed');
+  const denylist = JSON.parse(readFileSync(join(dir, 'denylist.json'), 'utf8'));
+  assert.deepEqual(denylist.shownFacts, ['2.5 GB']);
+  assert.ok(existsSync(join(dir, 'approval-record.json')));
 
-  // Any edit after approval blocks the build.
   map.knowledge[0].answer += ' Edited.';
-  writeFileSync(join(dir, 'product-map.json'), JSON.stringify(map, null, 2));
-  assert.equal(run('build.mjs', dir).status, 1);
+  write(map);
+  assert.equal(run('build.mjs', dir).status, 1, 'any edit after approval blocks the build');
 });

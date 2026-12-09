@@ -3,9 +3,9 @@
 // Run only after the owner has said they approve.
 // Usage: node approve.mjs <product-guide-dir> --reviewer "<name>"
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execSync } from 'node:child_process';
-import { loadJson, validate, sha256File, printList } from './lib.mjs';
+import { loadJson, loadJsonIfExists, validate, sha256File, printList, deriveDenylist, scanMap, repoRootOf } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -25,6 +25,15 @@ if (errors.length) {
 const unacknowledged = (map.outsideRepo ?? []).filter((o) => o.acknowledged !== true).map((o) => `${o.id}: ${o.what}`);
 if (unacknowledged.length) {
   printList('Each outside-repository item needs the owner\'s decision first', unacknowledged);
+  process.exit(1);
+}
+
+const deny = deriveDenylist(map, loadJsonIfExists(join(dir, 'denylist-extra.json'), {}));
+const blocked = scanMap(map, deny, { repoRoot: repoRootOf(resolve(dir)) })
+  .filter((f) => f.status === 'block')
+  .map((f) => `${f.where}: ${f.kind} "${f.match}"`);
+if (blocked.length) {
+  printList('Cannot approve: customer text contains blocked content (run scan.mjs for details)', blocked);
   process.exit(1);
 }
 

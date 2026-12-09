@@ -1,0 +1,5 @@
+{
+  "invoice.status.overdue": "Overdue",
+  "invoice.status.overdue.help": "The due date has passed and this invoice hasn't been paid yet.",
+  "plan.storage": "Your plan includes 2.5 GB of attachment storage."
+}

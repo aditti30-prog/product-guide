@@ -1,5 +1,6 @@
 // Shared logic for product-guide scripts. Node 18+, standard library only.
 import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 export const ENUMS = {
@@ -35,6 +36,11 @@ export function validate(map) {
   const knowledge = arr(map.knowledge);
   const outside = arr(map.outsideRepo);
 
+  // An empty map would pass every other check and ship a guide that knows nothing.
+  if (!routes.some(isCustomer)) err('discovery', 'no customer-facing routes found; check the app root and router support before review');
+  if (!elements.some(isCustomer)) err('discovery', 'no customer-facing elements found; check the app root and component folders before review');
+  if (!knowledge.some(isCustomer)) warn('discovery', 'no customer-facing knowledge entries');
+
   const routeByPath = new Map();
   for (const r of routes) {
     const w = `route ${r.path ?? '?'}`;
@@ -49,6 +55,8 @@ export function validate(map) {
       if (!f.name || !f.meaning) err(fw, 'name and meaning are required');
       if (!f.source || (!f.source.hook && !f.source.selector)) err(fw, 'source needs a hook or a selector');
     }
+    checkEvidence(r, w, err);
+    checkFacts(r, w, err);
   }
 
   const ids = new Set();
@@ -79,13 +87,15 @@ export function validate(map) {
         err(w, 'restricted customer element needs an unavailableReason (or discloseWhenUnavailable: false)');
       }
     }
-    checkEvidence(el, w, warn);
+    checkEvidence(el, w, err);
+    checkFacts(el, w, err);
   }
 
   for (const t of tasks) {
     const w = `task ${t.id ?? '?'}`;
     claim(t.id, w);
     checkEnum(t.visibility, ENUMS.visibility, w, 'visibility', err);
+    checkEnum(t.status, ENUMS.status, w, 'status', err);
     if (!t.title) err(w, 'title is required');
     if (!arr(t.steps).length) err(w, 'steps must list at least one element id');
     for (const s of arr(t.steps)) {
@@ -93,7 +103,7 @@ export function validate(map) {
       if (!el) err(w, `step "${s}" is not an element`);
       else if (isCustomer(t) && !isCustomer(el)) err(w, `customer task uses internal element "${s}"`);
     }
-    checkEvidence(t, w, warn);
+    checkEvidence(t, w, err);
   }
 
   for (const k of knowledge) {
@@ -114,7 +124,8 @@ export function validate(map) {
       if (!route) err(w, `route "${r}" is not in routes`);
       else if (isCustomer(k) && !isCustomer(route)) err(w, `customer entry references internal route "${r}"`);
     }
-    checkEvidence(k, w, warn);
+    checkEvidence(k, w, err);
+    checkFacts(k, w, err);
   }
 
   for (const o of outside) {
@@ -123,6 +134,7 @@ export function validate(map) {
     if (!o.what) err(w, 'what is required');
     checkEnum(o.routing, ENUMS.routing, w, 'routing', err);
     if (typeof o.acknowledged !== 'boolean') err(w, 'acknowledged must be true or false');
+    checkFacts(o, w, err);
   }
 
   return { errors, warnings };
@@ -132,8 +144,19 @@ function checkEnum(value, allowed, where, field, err) {
   if (!allowed.includes(value)) err(where, `${field} must be one of ${allowed.join(', ')} (got ${JSON.stringify(value)})`);
 }
 
-function checkEvidence(x, where, warn) {
-  if (x.status !== 'unknown' && !arr(x.evidence).length) warn(where, 'no evidence listed');
+// Observed and inferred claims must point at the code they came from.
+function checkEvidence(x, where, err) {
+  if ((x.status === 'observed' || x.status === 'inferred') && !arr(x.evidence).length) {
+    err(where, `${x.status} entries need evidence (repository file paths)`);
+  }
+}
+
+function checkFacts(x, where, err) {
+  for (const f of arr(x.displayedFacts)) {
+    if (typeof f?.text !== 'string' || !f.text.trim() || typeof f?.evidence !== 'string' || !f.evidence) {
+      err(where, 'each displayedFacts item needs text and an evidence file path');
+    }
+  }
 }
 
 // ---------- denylist ----------
@@ -144,7 +167,7 @@ export const DEFAULT_PATTERNS = {
     { kind: 'API path', source: String.raw`(?:^|\s|["'(])/api/[\w\-/{}:]+` },
     { kind: 'environment variable', source: String.raw`\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b` },
   ],
-  review: [
+  mechanism: [
     { kind: 'threshold comparison', source: String.raw`(?:[<>]=?|≥|≤)\s*\d` },
     { kind: 'decimal number', source: String.raw`\b\d+\.\d+\b` },
     { kind: 'snake_case identifier', source: String.raw`\b[a-z]+(?:_[a-z0-9]+)+\b` },
@@ -152,6 +175,8 @@ export const DEFAULT_PATTERNS = {
   ],
 };
 
+// Terms and canaries always block. Pattern hits (paths, identifiers, thresholds, decimals) block
+// unless the exact wording is proven to be shown to the customer (displayedFacts) or team-allowed.
 // Internal names, all ids and evidence paths must never appear in customer-facing text.
 export function deriveDenylist(map, extra = {}) {
   const terms = new Set([...arr(extra.terms), ...arr(extra.flags)]);
@@ -186,6 +211,7 @@ export function deriveDenylist(map, extra = {}) {
     terms: [...terms].sort(),
     canaries: arr(extra.canaries),
     patterns: DEFAULT_PATTERNS,
+    allow: [...allow],
     conflicts,
   };
 }
@@ -194,12 +220,13 @@ export function scanText(text, deny) {
   if (typeof text !== 'string' || !text) return [];
   const hits = [];
   const lower = text.toLowerCase();
-  for (const c of deny.canaries) if (text.includes(c)) hits.push({ severity: 'block', kind: 'canary', match: c });
-  for (const t of deny.terms) if (lower.includes(t.toLowerCase())) hits.push({ severity: 'block', kind: 'denylist term', match: t });
-  for (const severity of ['block', 'review']) {
-    for (const p of deny.patterns[severity]) {
-      const m = text.match(new RegExp(p.source));
-      if (m) hits.push({ severity, kind: p.kind, match: m[0].trim() });
+  for (const c of deny.canaries) if (text.includes(c)) hits.push({ kind: 'canary', match: c, allowable: false });
+  for (const t of deny.terms) if (lower.includes(t.toLowerCase())) hits.push({ kind: 'denylist term', match: t, allowable: false });
+  for (const group of ['block', 'mechanism']) {
+    for (const p of deny.patterns[group]) {
+      for (const m of text.matchAll(new RegExp(p.source, 'g'))) {
+        hits.push({ kind: p.kind, match: m[0].trim(), allowable: true });
+      }
     }
   }
   return hits;
@@ -210,30 +237,55 @@ export function scanText(text, deny) {
 export function customerTexts(map, all = false) {
   const out = [];
   const keep = (x) => all || isCustomer(x);
-  const push = (where, text) => text && out.push({ where, text });
+  const push = (where, text, owner) => text && out.push({ where, text, facts: arr(owner.displayedFacts) });
   for (const r of arr(map.routes).filter(keep)) {
-    push(`route ${r.path} label`, r.label);
-    for (const f of arr(r.screenContext)) push(`route ${r.path} screenContext ${f.name}`, f.meaning);
+    push(`route ${r.path} label`, r.label, r);
+    for (const f of arr(r.screenContext)) push(`route ${r.path} screenContext ${f.name}`, f.meaning, r);
   }
   for (const e of arr(map.elements).filter(keep)) {
-    push(`element ${e.id} purpose`, e.purpose);
-    push(`element ${e.id} unavailableReason`, e.unavailableReason);
+    push(`element ${e.id} purpose`, e.purpose, e);
+    push(`element ${e.id} unavailableReason`, e.unavailableReason, e);
   }
-  for (const t of arr(map.tasks).filter(keep)) push(`task ${t.id} title`, t.title);
+  for (const t of arr(map.tasks).filter(keep)) push(`task ${t.id} title`, t.title, t);
   for (const k of arr(map.knowledge).filter(keep)) {
-    push(`knowledge ${k.id} answer`, k.answer);
-    arr(k.questions).forEach((q, i) => push(`knowledge ${k.id} question ${i + 1}`, q));
+    push(`knowledge ${k.id} answer`, k.answer, k);
+    arr(k.questions).forEach((q, i) => push(`knowledge ${k.id} question ${i + 1}`, q, k));
   }
   for (const o of arr(map.outsideRepo)) {
-    push(`outsideRepo ${o.id} what`, o.what);
-    push(`outsideRepo ${o.id} answer`, o.answer);
+    push(`outsideRepo ${o.id} what`, o.what, o);
+    push(`outsideRepo ${o.id} answer`, o.answer, o);
   }
   return out;
 }
 
-export function scanMap(map, deny, all = false) {
-  return customerTexts(map, all).flatMap(({ where, text }) => scanText(text, deny).map((h) => ({ where, ...h })));
+// A displayed fact counts only if its exact text is in the cited repository file (UI text, translations).
+export function isProvenFact(fact, repoRoot) {
+  if (!repoRoot || typeof fact?.text !== 'string' || typeof fact?.evidence !== 'string') return false;
+  const file = join(repoRoot, fact.evidence);
+  return existsSync(file) && readFileSync(file, 'utf8').includes(fact.text);
 }
+
+// Returns every finding with status "block" or "allowed" (and the reason it was allowed).
+export function scanMap(map, deny, { all = false, repoRoot = null } = {}) {
+  const allow = new Set(arr(deny.allow));
+  const findings = [];
+  const reported = new Set();
+  for (const { where, text, facts } of customerTexts(map, all)) {
+    const proven = facts.filter((f) => isProvenFact(f, repoRoot));
+    for (const f of facts) {
+      if (!proven.includes(f) && !reported.has(f) && reported.add(f)) findings.push({ where, kind: 'unproven displayed fact', match: f.text, status: 'block', reason: `not found in ${f.evidence}` });
+    }
+    for (const h of scanText(text, deny)) {
+      const shown = h.allowable && proven.find((f) => f.text.toLowerCase().includes(h.match.toLowerCase()));
+      if (shown) findings.push({ where, ...h, status: 'allowed', reason: `shown to customer (${shown.evidence})` });
+      else if (h.allowable && allow.has(h.match.toLowerCase())) findings.push({ where, ...h, status: 'allowed', reason: 'team allow list' });
+      else findings.push({ where, ...h, status: 'block' });
+    }
+  }
+  return findings;
+}
+
+export const repoRootOf = (productGuideDir) => join(productGuideDir, '..');
 
 // ---------- runtime map ----------
 

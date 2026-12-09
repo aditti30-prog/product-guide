@@ -2,9 +2,9 @@
 // Builds runtime-map.json and denylist.json from an approved product map.
 // Usage: node build.mjs <product-guide-dir>
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
-  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, scanMap, printList,
+  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, scanMap, printList, repoRootOf, isProvenFact,
 } from './lib.mjs';
 
 const dir = process.argv[2];
@@ -34,13 +34,22 @@ if (unacknowledged.length) fail('Outside-repository items without a decision', u
 const deny = deriveDenylist(map, loadJsonIfExists(join(dir, 'denylist-extra.json'), {}));
 const runtime = buildRuntimeMap(map, hash);
 
-// Final check on exactly what will ship: runtime entries are all customer-facing.
-const blocks = scanMap(runtime, deny, true)
-  .filter((h) => h.severity === 'block')
-  .map((h) => `${h.where}: ${h.kind} "${h.match}"`);
-if (blocks.length) fail('Runtime text contains blocked content', blocks);
+// Final check on all customer-facing text (the runtime map is built from exactly these entries).
+const repoRoot = repoRootOf(resolve(dir));
+const blocks = scanMap(map, deny, { repoRoot })
+  .filter((f) => f.status === 'block')
+  .map((f) => `${f.where}: ${f.kind} "${f.match}"`);
+if (blocks.length) fail('Customer text contains blocked content', blocks);
 
-const { conflicts, ...denylist } = deny;
+// Proven on-screen wording the runtime screen must also let through.
+const shownFacts = [...(map.routes ?? []), ...(map.elements ?? []), ...(map.knowledge ?? []), ...(map.outsideRepo ?? [])]
+  .filter((x) => x.visibility === 'customer' || 'routing' in x)
+  .flatMap((x) => x.displayedFacts ?? [])
+  .filter((f) => isProvenFact(f, repoRoot))
+  .map((f) => f.text);
+
+const { conflicts, ...rest } = deny;
+const denylist = { ...rest, shownFacts: [...new Set(shownFacts)] };
 writeFileSync(join(dir, 'runtime-map.json'), JSON.stringify(runtime, null, 2) + '\n');
 writeFileSync(join(dir, 'denylist.json'), JSON.stringify(denylist, null, 2) + '\n');
 console.log(`Built runtime-map.json (${runtime.elements.length} elements, ${runtime.knowledge.length} knowledge entries) and denylist.json.`);

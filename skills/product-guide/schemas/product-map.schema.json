@@ -2,126 +2,409 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/product-guide/schemas/product-map.schema.json",
   "title": "Product Guide product map (setup time)",
-  "description": "Source of truth reviewed by the owner. Never shipped to runtime as is; build.mjs produces runtime-map.json from it. scripts/validate.mjs enforces the cross-reference rules this schema can't express.",
+  "description": "Source of truth reviewed by the owner. Never shipped to runtime as is; build.mjs produces runtime-map.json from it. scripts/validate.mjs enforces the cross-reference rules this schema can't express. Observed and inferred entries must list evidence; an empty map is rejected.",
   "type": "object",
-  "required": ["version", "routes", "elements"],
+  "required": [
+    "version",
+    "routes",
+    "elements"
+  ],
   "properties": {
-    "version": { "type": "integer", "minimum": 1 },
-    "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
-    "elements": { "type": "array", "items": { "$ref": "#/$defs/element" } },
-    "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } },
-    "knowledge": { "type": "array", "items": { "$ref": "#/$defs/knowledge" } },
-    "outsideRepo": { "type": "array", "items": { "$ref": "#/$defs/outside" } }
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/route"
+      }
+    },
+    "elements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/element"
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    },
+    "knowledge": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/knowledge"
+      }
+    },
+    "outsideRepo": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/outside"
+      }
+    }
   },
   "$defs": {
-    "visibility": { "enum": ["customer", "internal"] },
-    "status": { "enum": ["observed", "inferred", "unknown"] },
-    "evidence": { "type": "array", "items": { "type": "string" }, "description": "Repository-relative paths. Setup only; stripped at build." },
+    "visibility": {
+      "enum": [
+        "customer",
+        "internal"
+      ]
+    },
+    "status": {
+      "enum": [
+        "observed",
+        "inferred",
+        "unknown"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Repository-relative paths. Setup only; stripped at build."
+    },
     "route": {
       "type": "object",
-      "required": ["path", "visibility", "status"],
+      "required": [
+        "path",
+        "visibility",
+        "status"
+      ],
       "properties": {
-        "path": { "type": "string" },
-        "label": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/visibility" },
-        "status": { "$ref": "#/$defs/status" },
-        "requiresRole": { "type": "array", "items": { "type": "string" } },
-        "requiresEntitlement": { "type": "array", "items": { "type": "string" } },
+        "path": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "requiresRole": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiresEntitlement": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "screenContext": {
           "type": "array",
           "description": "Only values the screen already displays to the customer.",
           "items": {
             "type": "object",
-            "required": ["name", "meaning", "source"],
+            "required": [
+              "name",
+              "meaning",
+              "source"
+            ],
             "properties": {
-              "name": { "type": "string" },
-              "meaning": { "type": "string" },
+              "name": {
+                "type": "string"
+              },
+              "meaning": {
+                "type": "string"
+              },
               "source": {
                 "type": "object",
-                "properties": { "hook": { "type": "string" }, "selector": { "type": "string" } }
+                "properties": {
+                  "hook": {
+                    "type": "string"
+                  },
+                  "selector": {
+                    "type": "string"
+                  }
+                }
               },
-              "mask": { "type": "string" }
+              "mask": {
+                "type": "string"
+              }
             }
           }
         },
-        "evidence": { "$ref": "#/$defs/evidence" },
-        "notes": { "type": "string" }
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "displayedFacts": {
+          "$ref": "#/$defs/displayedFacts"
+        }
       }
     },
     "element": {
       "type": "object",
-      "required": ["id", "label", "route", "visibility", "status"],
+      "required": [
+        "id",
+        "label",
+        "route",
+        "visibility",
+        "status"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "label": { "type": "string", "description": "Text the customer sees on the element." },
-        "purpose": { "type": "string", "description": "Customer-facing description; required for customer elements." },
-        "route": { "type": "string" },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Text the customer sees on the element."
+        },
+        "purpose": {
+          "type": "string",
+          "description": "Customer-facing description; required for customer elements."
+        },
+        "route": {
+          "type": "string"
+        },
         "anchor": {
           "oneOf": [
-            { "type": "null" },
+            {
+              "type": "null"
+            },
             {
               "type": "object",
-              "required": ["type"],
+              "required": [
+                "type"
+              ],
               "properties": {
-                "type": { "enum": ["testid", "id", "role", "guide-id"] },
-                "value": { "type": "string" },
-                "role": { "type": "string" },
-                "name": { "type": "string" },
-                "proposed": { "type": "boolean" }
+                "type": {
+                  "enum": [
+                    "testid",
+                    "id",
+                    "role",
+                    "guide-id"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "proposed": {
+                  "type": "boolean"
+                }
               }
             }
           ]
         },
-        "requiresRole": { "type": "array", "items": { "type": "string" } },
-        "requiresEntitlement": { "type": "array", "items": { "type": "string" } },
-        "unavailableReason": { "type": "string" },
-        "discloseWhenUnavailable": { "type": "boolean", "default": true },
-        "visibility": { "$ref": "#/$defs/visibility" },
-        "status": { "$ref": "#/$defs/status" },
-        "docs": { "type": "array", "items": { "type": "string" } },
-        "evidence": { "$ref": "#/$defs/evidence" },
-        "notes": { "type": "string" }
+        "requiresRole": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiresEntitlement": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unavailableReason": {
+          "type": "string"
+        },
+        "discloseWhenUnavailable": {
+          "type": "boolean",
+          "default": true
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "docs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "displayedFacts": {
+          "$ref": "#/$defs/displayedFacts"
+        }
       }
     },
     "task": {
       "type": "object",
-      "required": ["id", "title", "steps", "visibility"],
+      "required": [
+        "id",
+        "title",
+        "steps",
+        "visibility",
+        "status"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string" },
-        "steps": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "visibility": { "$ref": "#/$defs/visibility" },
-        "status": { "$ref": "#/$defs/status" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
       }
     },
     "knowledge": {
       "type": "object",
-      "required": ["id", "type", "questions", "answer", "visibility", "status"],
+      "required": [
+        "id",
+        "type",
+        "questions",
+        "answer",
+        "visibility",
+        "status"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "type": { "enum": ["where", "how", "can-i", "meaning", "why-when"] },
-        "questions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "answer": { "type": "string", "description": "Outcome, never mechanism." },
-        "elements": { "type": "array", "items": { "type": "string" } },
-        "routes": { "type": "array", "items": { "type": "string" } },
-        "visibility": { "$ref": "#/$defs/visibility" },
-        "status": { "$ref": "#/$defs/status" },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "where",
+            "how",
+            "can-i",
+            "meaning",
+            "why-when"
+          ]
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "answer": {
+          "type": "string",
+          "description": "Outcome, never mechanism."
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "displayedFacts": {
+          "$ref": "#/$defs/displayedFacts"
+        }
       }
     },
     "outside": {
       "type": "object",
-      "required": ["id", "what", "routing", "acknowledged"],
+      "required": [
+        "id",
+        "what",
+        "routing",
+        "acknowledged"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "what": { "type": "string", "description": "Short customer-facing topic." },
-        "whyUnknown": { "type": "string", "description": "Team only; stripped at build." },
-        "effect": { "type": "string" },
-        "routing": { "enum": ["sales", "support", "admin"] },
-        "acknowledged": { "type": "boolean", "description": "Set by the owner only." },
-        "answer": { "type": ["string", "null"], "description": "Owner-approved wording, if any." },
-        "evidence": { "$ref": "#/$defs/evidence" }
+        "id": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string",
+          "description": "Short customer-facing topic."
+        },
+        "whyUnknown": {
+          "type": "string",
+          "description": "Team only; stripped at build."
+        },
+        "effect": {
+          "type": "string"
+        },
+        "routing": {
+          "enum": [
+            "sales",
+            "support",
+            "admin"
+          ]
+        },
+        "acknowledged": {
+          "type": "boolean",
+          "description": "Set by the owner only."
+        },
+        "answer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Owner-approved wording, if any."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "displayedFacts": {
+          "$ref": "#/$defs/displayedFacts"
+        }
+      }
+    },
+    "displayedFacts": {
+      "type": "array",
+      "description": "Values the customer already sees on screen (e.g. a plan limit printed in the UI). The scan allows these exact texts only if they appear in the cited file.",
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "evidence"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "Repository-relative path to the UI text or translation file."
+          }
+        }
       }
     }
   }

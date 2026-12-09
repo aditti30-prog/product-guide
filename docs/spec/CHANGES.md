@@ -4,6 +4,21 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## v0.5.2 — 2026-12-09 (implementation fixes)
+
+**Input:** External review (ChatGPT) of the first build found two places where the scripts were looser than the spec. Both accepted.
+
+| # | Change | Why | Origin |
+|---|---|---|---|
+| 1 | Empty discovery fails: no customer-facing routes or no customer-facing elements is an error; no knowledge entries is a warning | An empty map passed every check and could be approved and built | Review |
+| 2 | `observed` and `inferred` entries without evidence are errors (were warnings); `unknown` entries may lack evidence; tasks now need a status | The spec requires every claim to link to code | Review |
+| 3 | Mechanism-like wording (thresholds, decimals, code identifiers, file/API paths) in customer text now blocks; the "keep with an explanation" option is removed | The spec says flagged FAQ wording is rewritten or dropped | Review |
+| 4 | Exception: `displayedFacts` on an entry lets through a value shown to the customer, only if its exact text is found in the cited repository file (UI text, translations). Unproven facts block. Internal terms and canaries are never excused. | ChatGPT's exception (e.g. a displayed plan limit), made checkable instead of a judgment | Review, made concrete |
+| 5 | `approve.mjs` now runs the scan and refuses on any block; `build.mjs` scans the approved customer text and writes proven displayed values to `denylist.json` (`shownFacts`) so runtime screening lets them through | Closes the gap where approval didn't re-check the text | Drafting |
+| 6 | The team allow list (`denylist-extra.json` → `allow`) can also excuse exact pattern matches, e.g. a product name like "eBay" | Owner-reviewed escape hatch for false positives; logged so it can be removed if unwanted | Drafting |
+
+---
+
 ## v0.5.1 — 2026-12-09 (implementation note)
 
 First build of the skill (setup side only; no widget or server yet).

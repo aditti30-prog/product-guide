@@ -16,7 +16,7 @@ Repository revision: <git commit or "uncommitted">  ·  Generated: <date>
 2. Inferred knowledge entries (listed first, with evidence)
 3. Visibility calls you weren't sure about (internal vs customer)
 4. Features to keep quiet about even when asked (set discloseWhenUnavailable: false)
-5. Scan results you kept after review, with reasons
+5. Displayed facts the scan allowed (values shown in the UI), so the owner can confirm each is really visible to customers
 
 ## Outside the repository
 <table: what · why unknown · effect on answers · proposed routing>

@@ -13,7 +13,9 @@ Code tells you how something works. Customers need to know what it means for the
 | "Blocked if `riskTier >= 3`." | "Some payments need an extra review before they go through. You'll see the status on the payment." |
 | "Limited by `MAX_SEATS` from the billing service." | "Your plan includes a set number of seats. To add more, contact sales." |
 
-Never include thresholds, formulas, weights, internal names, identifiers (`snake_case`, `camelCase`, env vars), file or API paths, queue or service names, or the order of internal checks. If a customer-facing explanation genuinely needs a number (for example, a limit printed in the UI), it must appear in the UI text, and you cite that UI text as evidence.
+Never include thresholds, formulas, weights, internal names, identifiers (`snake_case`, `camelCase`, env vars), file or API paths, queue or service names, or the order of internal checks. The scan blocks these, and there is no way to keep a blocked wording by explaining it.
+
+The one exception is a value the customer already sees on screen, such as a plan limit printed in the UI. Add it to the entry as `"displayedFacts": [{"text": "2.5 GB", "evidence": "src/i18n/en.json"}]`. The scan checks the exact text appears in that file; if it doesn't, the entry stays blocked.
 
 ## Entry types
 

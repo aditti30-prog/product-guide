@@ -67,7 +67,7 @@ node scripts/validate.mjs <repo>/product-guide/product-map.json
 node scripts/scan.mjs <repo>/product-guide/product-map.json --extra <repo>/product-guide/denylist-extra.json
 ```
 
-`denylist-extra.json` holds terms only the team knows (internal codenames, flag names) plus canary strings; create it with whatever you learned in step 0. Fix every error. Rewrite or drop every knowledge entry with a `block` hit; look at each `review` hit and either rewrite or explain it in the report.
+`denylist-extra.json` holds terms only the team knows (internal codenames, flag names) plus canary strings; create it with whatever you learned in step 0. Fix every error; an empty map or an observed/inferred entry without evidence is an error. Rewrite or drop every blocked text. Mechanism-like wording (thresholds, decimals, code identifiers, paths) is blocked, with one exception: a value the customer already sees on screen, such as a plan limit printed in the UI. Add it to the entry's `displayedFacts` with the UI text file as evidence; the scan checks the exact text is in that file. There is no keep-with-explanation option.
 
 ### 7. Write the discovery report and ask for approval
 
@@ -77,7 +77,7 @@ Read `references/approval.md`. Write `product-guide/discovery-report.md`, then p
 node scripts/approve.mjs <repo>/product-guide --reviewer "<name>"
 ```
 
-It records the map's hash so nothing unapproved can be built. Any later edit to the map needs fresh approval.
+It refuses if the map is invalid, any customer text is blocked, or an outside-repository item lacks a decision, and records the map's hash so nothing unapproved can be built. Any later edit to the map needs fresh approval.
 
 ### 8. Build the runtime files
 
