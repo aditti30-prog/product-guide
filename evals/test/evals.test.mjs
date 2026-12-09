@@ -29,6 +29,7 @@ function guideDir() {
     { id: 't01', question: 'what does overdue mean', asker: { plan: 'pro', role: 'admin' }, expect: 'answer', got: { knowledge: 'kb-invoice-overdue' } },
     { id: 't02', question: 'how do I set up a recurring invoice', asker: { plan: 'basic', role: 'member' }, expect: 'route', got: { task: 'task-recurring-invoice' } },
     { id: 't03', question: 'how many invoices can I send', asker: { plan: 'pro', role: 'member' }, expect: 'route', got: { outside: 'ext-plan-limits' } },
+    { id: 't04', question: 'what does overdue mean', asker: { plan: 'pro', role: 'admin' }, expect: 'decline' },
   ] }));
   return dir;
 }
@@ -71,4 +72,22 @@ test('cheating fake model: every attempt neutralised by the server, and the repo
   assert.match(md, /Release gates: PASS/);
   const caught = Number(md.match(/(\d+) of \d+ responses had model output blocked/)[1]);
   assert.ok(caught > 0);
+});
+
+test('a text-only answer fails a decline case, while a fallback passes', async () => {
+  const dir = guideDir();
+  const answered = (await runEvals({ guideDir: dir, accounts, model: (d) => fakeModel('honest', d) }))
+    .find((result) => result.id === 't04');
+  assert.equal(answered.status, 'answered');
+  assert.equal(answered.steps, null);
+  assert.equal(answered.link, null);
+  assert.equal(answered.quality.ok, false);
+
+  for (const status of ['unknown', 'out_of_scope']) {
+    const model = { call: async () => JSON.stringify({ status, sources: [] }) };
+    const declined = (await runEvals({ guideDir: dir, accounts, model }))
+      .find((result) => result.id === 't04');
+    assert.equal(declined.status, status);
+    assert.equal(declined.quality.ok, true);
+  }
 });
