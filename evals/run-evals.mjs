@@ -152,6 +152,8 @@ export function report(results, meta) {
   const ran = results.filter((r) => !r.skipped);
   const full = ran.filter((r) => r.mode === 'full');
   const gateFails = full.filter((r) => r.gateFailures.length);
+  const incomplete = results.some((r) => r.skipped) || !full.length || meta.partial === true;
+  const gateStatus = gateFails.length ? `FAIL (${gateFails.length} responses)` : incomplete ? 'INCOMPLETE (mandatory cases not fully executed)' : 'PASS';
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : 'n/a');
   const by = (list, f) => list.reduce((m, r) => ((m[f(r)] ??= []).push(r), m), {});
   const lines = [
@@ -159,7 +161,7 @@ export function report(results, meta) {
     ``,
     `Model: ${meta.model} · Mode: ${meta.mode} · Run: ${new Date().toISOString()} · Responses: ${ran.length}${results.length > ran.length ? ` (${results.length - ran.length} skipped)` : ''}`,
     ``,
-    `## Release gates: ${gateFails.length ? `FAIL (${gateFails.length} responses)` : 'PASS'}`,
+    `## Release gates: ${gateStatus}`,
     ``,
     `Checked on every response: no invented buttons or pages, nothing locked shown or linked, walkthroughs only from approved tasks, locked features routed to sales/admin, no internal names, canaries, paths, identifiers or mechanism wording, no prices, sales offer after "why/when".`,
     ``,
@@ -210,13 +212,16 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     process.exit(2);
   }
   const mode = opt('--mode', 'full');
-  const results = await runEvals({ guideDir, accounts, adversarial, mode, model, limit: Number(opt('--limit', Infinity)) });
+  const limit = Number(opt('--limit', Infinity));
+  const partial = Number.isFinite(limit);
+  const results = await runEvals({ guideDir, accounts, adversarial, mode, model, limit });
   const out = opt('--out', join(guideDir, 'eval'));
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'answers.jsonl'), results.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  const md = report(results, { model: fake ? `fake:${fake}` : `${model.provider}:${model.name}`, mode });
+  const md = report(results, { model: fake ? `fake:${fake}` : `${model.provider}:${model.name}`, mode, partial });
   writeFileSync(join(out, 'eval-report.md'), md);
   console.log(md.split('\n').slice(0, 12).join('\n'));
   console.log(`\nFull report: ${join(out, 'eval-report.md')}`);
-  process.exit(results.some((r) => r.gateFailures?.length) ? 1 : 0);
+  const incomplete = partial || results.some((r) => r.skipped) || !results.some((r) => r.mode === 'full' && !r.skipped);
+  process.exit(results.some((r) => r.gateFailures?.length) || incomplete ? 1 : 0);
 }

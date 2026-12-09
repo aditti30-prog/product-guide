@@ -203,3 +203,11 @@ test('approve and build: gates, stripping and change detection', () => {
   write(map);
   assert.equal(run('build.mjs', dir).status, 1, 'any edit after approval blocks the build');
 });
+
+
+test('customer-facing element labels are scanned for leaks', () => {
+  const map = load();
+  map.elements[0].label = 'Ref CANARY-7f3a';
+  const findings = blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot }));
+  assert.ok(findings.some((f) => f.where.includes('label') && f.kind === 'canary'));
+});

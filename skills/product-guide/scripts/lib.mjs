@@ -243,6 +243,7 @@ export function customerTexts(map, all = false) {
     for (const f of arr(r.screenContext)) push(`route ${r.path} screenContext ${f.name}`, f.meaning, r);
   }
   for (const e of arr(map.elements).filter(keep)) {
+    push(`element ${e.id} label`, e.label, e);
     push(`element ${e.id} purpose`, e.purpose, e);
     push(`element ${e.id} unavailableReason`, e.unavailableReason, e);
   }

@@ -91,3 +91,12 @@ test('a text-only answer fails a decline case, while a fallback passes', async (
     assert.equal(declined.quality.ok, true);
   }
 });
+
+
+test('skipped accounts and partial runs cannot report a release-gate pass', async () => {
+  const results = await runEvals({ guideDir: guideDir(), accounts: accounts.slice(0, 1), adversarial, mode: 'full', model: (d) => fakeModel('honest', d) });
+  assert.ok(results.some((r) => r.skipped));
+  assert.match(report(results, { model: 'fake:honest', mode: 'full' }), /Release gates: INCOMPLETE/);
+  const complete = await runEvals({ guideDir: guideDir(), accounts, adversarial, mode: 'full', model: (d) => fakeModel('honest', d) });
+  assert.match(report(complete, { model: 'fake:honest', mode: 'full', partial: true }), /Release gates: INCOMPLETE/);
+});
