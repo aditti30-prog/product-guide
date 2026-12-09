@@ -254,8 +254,8 @@ product-guide/
     scripts/               # validate, scan, approve, build (Node standard library only)
   test/                    # script tests + fixture map
   packages/widget/         # (later) React panel + read-only page-controller wrapper
-  packages/server/         # (later) request handler: filter, model call, validation
-  evals/                   # (later) question sets, generic adversarial set, deterministic checks
+  packages/server/         # request handler: pick facts, one model call, rule-based validation
+  evals/                   # eval runner, generic adversarial set, release gates
   examples/reference-saas/ # (later) demo integration or licensed patch
   docs/
     spec/                  # this specification and CHANGES.md

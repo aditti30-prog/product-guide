@@ -4,7 +4,7 @@ An open-source, read-only, in-app guide for SaaS products. Customers ask "how do
 
 What makes it different from a docs chatbot: a coding-agent skill reads your codebase and builds a **reviewed product map and FAQ knowledge base**, and every answer is checked against it. The guide never points at a button that isn't there, never shows a feature as available to someone who can't use it, and never reveals internal logic.
 
-> **Status:** early. The setup skill (map, knowledge base, outside-repository list, question tests, review, approval and build) is here. The widget and server come next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
+> **Status:** early. Here now: the setup skill (map, knowledge base, outside-repository list, question tests, review, approval and build), the [server handler](packages/server/README.md) and the [eval harness](evals/README.md). The browser widget comes next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
 
 ## What the skill produces
 
@@ -40,6 +40,11 @@ node scripts/build.mjs <repo>/product-guide
 ```
 
 `approve.mjs` refuses without test results graded against the current map. `build.mjs` refuses to run if the map changed after approval or any outside-repository item lacks a decision.
+
+## Server and evals
+
+- [`packages/server`](packages/server/README.md): one handler for your backend. Picks approved facts, makes one model call (Anthropic or any OpenAI-compatible endpoint), and checks the reply with rules before the customer sees it.
+- [`evals`](evals/README.md): runs your graded questions and 52 generic attack prompts through the server as each test account; release gates are pass/fail.
 
 ## Develop
 

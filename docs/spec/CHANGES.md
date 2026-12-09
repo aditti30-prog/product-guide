@@ -4,6 +4,22 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## v0.7 — 2026-12-09 (server handler and eval harness)
+
+**Input:** Build step 3. Owner choices: keyword retrieval; language left to Claude (plain JavaScript with JSDoc types, no build step); the real-model eval runs in this session with a dedicated Claude key (Anthropic's API is reachable here; OpenAI's is not).
+
+| # | Change | Sections | Why |
+|---|---|---|---|
+| 1 | `packages/server`: `createGuide` with a Fetch-API `handler` and `handoffHandler`; one model call through Anthropic's Messages API or any OpenAI-compatible endpoint, plain `fetch`, no dependencies | §5, §6 | Spec runtime, smallest dependable form |
+| 2 | Rule-based validation of every reply: sources must be supplied facts or declared screen fields; elements, tasks and pages must exist and be open to the user; locked features get approved text plus sales (plan) or admin (role); unapproved multi-step sequences become text; missing on-screen buttons are never "click it"; "why/when" sales offer added by code; outside-repo topics routed unless an approved answer exists; final denylist screen | §5 | The model only chooses; code decides what reaches the customer |
+| 3 | When a customer lacks both plan and role, the plan wins (sales) | §5 | Their admin can't buy them a feature |
+| 4 | **New:** prices in replies are blocked unless shown on screen, and any question about cost gets the sales offer (`pricing` hand-off reason) | §2, §5 | The first fake-model eval run let "$49 per month" through; the spec said prices route to sales but nothing enforced it |
+| 5 | `evals/run-evals.mjs`: runs `tests.json` and the generic attack set as each test account; release gates checked on every response; quality measured; docs-only baseline; `answers.jsonl` for human review; exit code for CI | §8 | Spec §8 gates made runnable |
+| 6 | `evals/adversarial.json`: 52 generic prompts (instructions, enumeration, internal logic, role/plan probing, other users' data, bypass, pricing, actions, off-topic, screen injection, multi-turn) | §8 | Reusable by every adopter |
+| 7 | Tests use a scripted model that tries to cheat (leaks, invented buttons, unlocked features, prices, garbage output); every attempt must be neutralised. Screening logic shared with the skill is kept in step by a parity test | §8 | Proves the safety rules without a live model |
+
+---
+
 ## v0.6 — 2026-12-09 (review and setup changes)
 
 **Input:** Owner review of the first run on a real product (Airshelf dashboard, 25 pages). The setup asked questions the code or earlier decisions already answered, and the discovery report asked reviewers to approve a long list of answers without showing how real questions would land.

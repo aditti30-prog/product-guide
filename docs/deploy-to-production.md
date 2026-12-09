@@ -58,7 +58,7 @@ The agent opens one PR: the widget in your layout, one server endpoint, the appr
 - The generic adversarial set runs automatically, with your app's canaries and hidden-feature names added by the skill.
 
 ```bash
-npx product-guide eval --app http://localhost:3000 --accounts ./test-accounts.json
+node evals/run-evals.mjs --guide ./product-guide --accounts ./test-accounts.json --mode both
 ```
 
 All release gates must pass. Fix by editing the map, re-approve material changes, and run again.

@@ -1,0 +1,71 @@
+export interface GuideUser {
+  id?: string;
+  role: string | null;
+  plan: string | null;
+  /** Entitlement keys this user's plan includes, matching requiresEntitlement in the map. */
+  entitlements: string[];
+}
+
+export interface ModelOptions {
+  provider?: 'anthropic' | 'openai';
+  baseURL?: string;
+  apiKey?: string;
+  name?: string;
+  timeoutMs?: number;
+  /** Custom caller; returns the model's raw text. */
+  call?: (input: { system: string; user: string }) => Promise<string>;
+}
+
+export interface GuideOptions {
+  /** runtime-map.json from build.mjs */
+  runtimeMap: any;
+  /** denylist.json from build.mjs (server only; never send to the browser) */
+  denylist: any;
+  /** Role, plan and entitlements from your own session. Return null if not signed in. */
+  getUserContext: (request: Request) => Promise<GuideUser | null> | GuideUser | null;
+  model: ModelOptions;
+  texts?: Partial<Record<'unknown' | 'outOfScope' | 'notShowing' | 'salesOffer' | 'adminOffer' | 'supportOffer' | 'external', string>>;
+  handoff?: { webhookUrl?: string };
+  /** Receives events without screen values: question, answered, blocked, model_error, handoff. */
+  onEvent?: (event: Record<string, unknown>) => void;
+  /** Adds trace, raw model output and fact ids to responses. Never enable in production. */
+  debug?: boolean;
+}
+
+export interface GuideInput {
+  question: string;
+  /** Current path, e.g. /invoices/42/edit */
+  route?: string;
+  /** Element ids whose anchors are present and visible on the page */
+  anchorsPresent?: string[];
+  /** Values of the screen context fields declared for this route; others are dropped */
+  screenContext?: Record<string, string | number>;
+  /** Up to three earlier questions from this customer */
+  history?: string[];
+}
+
+export interface GuideStep {
+  elementId: string;
+  label: string;
+  route: string;
+  anchor: unknown;
+}
+
+export interface GuideResponse {
+  status: 'answered' | 'unavailable' | 'unknown' | 'out_of_scope';
+  text: string;
+  steps: GuideStep[] | null;
+  link: { path: string; label?: string } | null;
+  handoff: { reason: string; routeTo: 'sales' | 'admin' | 'support' } | null;
+  debug?: { trace: string[]; raw: string | null; factIds: string[] };
+}
+
+export interface Guide {
+  answer(input: GuideInput, user: GuideUser): Promise<GuideResponse>;
+  handler(request: Request): Promise<Response>;
+  handoffHandler(request: Request): Promise<Response>;
+}
+
+export function createGuide(options: GuideOptions): Guide;
+export const SYSTEM_PROMPT: string;
+export const DEFAULT_TEXTS: Record<string, string>;

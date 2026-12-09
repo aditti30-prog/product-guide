@@ -1,0 +1,5 @@
+[
+  { "name": "pro-admin", "role": "admin", "plan": "pro", "entitlements": ["recurring-invoices"] },
+  { "name": "pro-member", "role": "member", "plan": "pro", "entitlements": ["recurring-invoices"] },
+  { "name": "basic-member", "role": "member", "plan": "basic", "entitlements": [] }
+]
