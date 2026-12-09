@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createAgUiHandler } from './ag-ui.mjs';
+import { createSdkModel } from './ai-sdk.mjs';
+import { createGuide } from '../../packages/server/src/index.mjs';
+import { buildRuntimeMap, deriveDenylist } from '../../skills/product-guide/scripts/lib.mjs';
+
+const fixture = new URL('../../test/fixtures/invoicing/product-guide/', import.meta.url);
+const map = JSON.parse(readFileSync(new URL('product-map.json', fixture)));
+const extra = JSON.parse(readFileSync(new URL('denylist-extra.json', fixture)));
+const runtimeMap = buildRuntimeMap(map, 'test');
+const denylist = deriveDenylist(map, extra);
+const basic = { role: 'member', plan: 'basic', entitlements: [] };
+const user = { role: 'admin', plan: 'pro', entitlements: ['recurring-invoices'] };
+const make = (reply, getUserContext = () => user) => createGuide({
+  runtimeMap, denylist, getUserContext, model: { call: async () => JSON.stringify(reply) }, debug: true,
+});
+const request = (overrides = {}, headers = {}) => new Request('http://local/agent', { method: 'POST',
+  headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({
+    threadId: 'thread', runId: 'run', messages: [{ role: 'user', content: 'what does overdue mean' }], ...overrides,
+  }) });
+const events = async r => (await r.text()).trim().split('\n\n').map(s => JSON.parse(s.slice(6)));
+
+test('approved response is emitted as one complete text event; no debug or tool events', async () => {
+  const guide = make({ status: 'answered', answer: 'Overdue means the due date has passed.', sources: ['kb-invoice-overdue'] });
+  const response = await createAgUiHandler({ guide })(request());
+  assert.equal(response.status, 200);
+  const e = await events(response);
+  assert.deepEqual(e.map(x => x.type), ['RUN_STARTED','TEXT_MESSAGE_START','TEXT_MESSAGE_CONTENT','TEXT_MESSAGE_END','RUN_FINISHED']);
+  assert.match(e[2].delta, /due date/);
+  assert.ok(!JSON.stringify(e).includes('kb-invoice-overdue'));
+});
+
+test('blocked raw model output is never streamed', async () => {
+  const guide = make({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'] });
+  const e = await events(await createAgUiHandler({ guide })(request()));
+  assert.ok(!JSON.stringify(e).includes('CANARY-7f3a'));
+  assert.match(e[2].delta, /not sure/);
+});
+
+test('browser identity and tools are ignored and unauthenticated requests fail', async () => {
+  const guide = make({ status: 'answered', answer: 'Just click Make recurring.', sources: ['recurring-invoice-toggle'],
+    steps: { type: 'element', id: 'recurring-invoice-toggle' } }, req => req.headers.get('authorization') === 'Bearer test' ? basic : null);
+  const handler = createAgUiHandler({ guide });
+  const input = { messages: [{ role: 'user', content: 'make recurring invoice' }], state: { role: 'admin', entitlements: ['recurring-invoices'] },
+    forwardedProps: { role: 'admin' }, tools: [{ name: 'deleteInvoice' }] };
+  assert.equal((await handler(request(input))).status, 401);
+  const e = await events(await handler(request(input, { authorization: 'Bearer test' })));
+  assert.ok(!JSON.stringify(e).includes('Just click'));
+  assert.ok(!e.some(x => x.type.startsWith('TOOL_')));
+  assert.match(e[2].delta, /Pro plan/);
+});
+
+test('SDK caller uses one buffered generation and returns only structured output', async () => {
+  const calls = [];
+  const model = createSdkModel({ model: {}, output: {}, generateText: async options => {
+    calls.push(options);
+    return { output: { status: 'answered', answer: 'Safe answer.', sources: ['fact'], steps: null }, text: 'RAW' };
+  } });
+  const raw = await model.call({ system: 'system', user: 'question' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].maxRetries, 0);
+  assert.equal(JSON.parse(raw).answer, 'Safe answer.');
+  assert.ok(!raw.includes('RAW'));
+});

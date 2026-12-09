@@ -4,6 +4,12 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Architecture experiment — 2026-12-10
+
+**Input:** owner-approved reuse-first comparison. Add isolated CopilotKit/AG-UI text transport and optional AI SDK structured generation candidate, matched comparison runner and scripted regression tests. Keep production architecture unchanged until real-model and actual CopilotKit integration tests pass; no dependency adoption decision yet. See `experiments/copilotkit/README.md`.
+
+---
+
 ## Reliability increment — 2026-12-09
 
 **Input:** latest main review (7c77b19), ChatGPT/Gemini consolidated roadmap.
