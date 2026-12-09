@@ -4,6 +4,19 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Reliability increment — 2026-12-09
+
+**Input:** latest main review (7c77b19), ChatGPT/Gemini consolidated roadmap.
+
+- Independently check selected elements and all task steps against canonical map access rules, not just cited sources.
+- Include dependencies of retrieved tasks; fail closed for missing or inaccessible steps.
+- Exclude actionable FAQ text for locked linked features and restricted routes; retain permitted element-level disclosure. Limit page links to supplied route patterns.
+- Scan customer-facing element labels as well as purposes.
+- Mark eval reports incomplete and fail CLI release checks on skipped accounts, limited runs, or no full-mode responses.
+- Add regression tests for these cases. Semantic claim support, entity-state authorization, complete approval manifests, and browser widget remain outstanding.
+
+---
+
 ## v0.7 — 2026-12-09 (server handler and eval harness)
 
 **Input:** Build step 3. Owner choices: keyword retrieval; language left to Claude (plain JavaScript with JSDoc types, no build step); the real-model eval runs in this session with a dedicated Claude key (Anthropic's API is reachable here; OpenAI's is not).

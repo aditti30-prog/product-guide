@@ -69,7 +69,9 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const elements = [];
   for (const e of arr(map.elements)) {
     const access = hasAccess(e, user);
-    const routeAccess = hasAccess(findRoute(map, e.route) ?? {}, user);
+    const mappedRoute = findRoute(map, e.route);
+    if (!mappedRoute) continue; // dangling entries fail closed
+    const routeAccess = hasAccess(mappedRoute, user);
     const available = access.ok && routeAccess.ok;
     const missing = access.missing ?? routeAccess.missing;
     if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
@@ -81,7 +83,14 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const visible = (ids) => arr(ids).every((id) => elById.has(id));
 
   const knowledge = arr(map.knowledge)
-    .filter((k) => visible(k.elements))
+    // FAQs can contain actionable instructions. Never expose their text for locked
+    // features; the approved element description is the safe disclosure instead.
+    .filter((k) => visible(k.elements)
+      && arr(k.elements).every((id) => elById.get(id).available)
+      && arr(k.routes).every((path) => {
+        const r = findRoute(map, path);
+        return r && hasAccess(r, user).ok;
+      }))
     .map((k) => ({ ...k, _score: score(q, `${arr(k.questions).join(' ')} ${k.answer}`) * 1.5 + (arr(k.routes).some(onRoute) ? 0.5 : 0) }));
   const tasks = arr(map.tasks)
     .filter((t) => visible(t.steps))
@@ -93,10 +102,22 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   // Always include elements on the current page so "what's this / where is" questions have context.
   for (const e of elements) if (onRoute(e.route) && !pickedEls.includes(e) && pickedEls.length < lim.elements + 4) pickedEls.push(e);
 
+  const pickedTasks = top(tasks, lim.tasks);
+  // Close over task dependencies, even when a required element has no keyword
+  // overlap. The element budget is soft for these dependencies.
+  const selectedIds = new Set(pickedEls.map((e) => e.id));
+  for (const task of pickedTasks) {
+    for (const id of task.steps) {
+      if (!selectedIds.has(id)) {
+        pickedEls.push(elById.get(id));
+        selectedIds.add(id);
+      }
+    }
+  }
   return {
     knowledge: top(knowledge, lim.knowledge),
     elements: pickedEls,
-    tasks: top(tasks, lim.tasks),
+    tasks: pickedTasks,
     outside: top(outside, lim.outside),
   };
 }
@@ -284,14 +305,23 @@ function validateCore(raw, ctx) {
     if (st.type === 'task') {
       const task = facts.tasks.find((x) => x.id === st.id);
       if (!task) return fallback(`phantom task ${st.id}`);
-      steps = task.steps.map((id) => anchorOf(facts.elements.find((e) => e.id === id)));
+      const required = task.steps.map((id) => facts.elements.find((e) => e.id === id));
+      if (!required.length || required.some((e) => !e)) return fallback('task dependencies missing');
+      if (required.some((e) => !stepAllowed(e, map, user))) return fallback('inaccessible task step');
+      steps = required.map(anchorOf);
     } else if (st.type === 'element') {
       const el = facts.elements.find((e) => e.id === st.id);
       if (!el) return fallback(`phantom element ${st.id}`);
+      if (!stepAllowed(el, map, user)) return fallback('inaccessible element');
       steps = [anchorOf(el)];
     } else if (st.type === 'route') {
-      const r = findRoute(map, String(st.path ?? ''));
-      if (!r || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
+      const r = arr(map.routes).find((entry) => entry.path === st.path);
+      const suppliedPaths = new Set([
+        ...(route ? [route.path] : []),
+        ...facts.knowledge.flatMap((k) => arr(k.routes)),
+        ...facts.elements.filter((e) => e.available).map((e) => e.route),
+      ]);
+      if (!r || !suppliedPaths.has(r.path) || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
       const path = resolveRoute(r.path, user.routeParams);
       if (path && findRoute(map, path) === r) link = { path, label: r.label };
     } else {
@@ -330,6 +360,13 @@ function validateCore(raw, ctx) {
     return fallback('screened', { blocked: true });
   }
   return { response: { status: 'answered', text, steps, link, handoff }, trace };
+}
+
+// A selected step is a separate trust boundary from model-cited sources.
+function stepAllowed(el, map, user) {
+  const canonical = arr(map.elements).find((e) => e.id === el.id);
+  const route = canonical && findRoute(map, canonical.route);
+  return !!(el.available && canonical && route && hasAccess(canonical, user).ok && hasAccess(route, user).ok);
 }
 
 function anchorOf(el) {

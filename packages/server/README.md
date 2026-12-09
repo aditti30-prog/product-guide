@@ -65,8 +65,8 @@ The response is `{ status, text, steps, link, handoff }`:
 
 | Rule | What happens if the model breaks it |
 |---|---|
-| Every claim cites a supplied fact or screen field | Reply becomes "unknown" with a support hand-off |
-| Buttons, tasks and pages exist and are open to this user | Same |
+| Every answer cites a supplied fact or screen field (citation existence, not semantic entailment) | Missing or invalid sources become "unknown" with a support hand-off |
+| Selected buttons and every task step are independently checked against the map and the verified role/entitlements; page links must be supplied route patterns | Same |
 | A locked feature is never shown as available | Replaced with the approved description, the reason, and sales (plan) or admin (role) |
 | Walkthroughs only from approved tasks | Other sequences are shown as text, without highlights |
 | A button missing from the screen is never "click it" | Replaced with "that option isn't showing on your screen" |

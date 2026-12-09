@@ -224,3 +224,56 @@ test('Next.js billing routes survive the build, supply screen context, and link 
   });
   assert.equal(fromGuide.link.path, '/my-store/billing');
 });
+
+
+// Regression: selecting a step is independent of the model's cited sources.
+test('a permitted citation cannot authorize a locked element or task', async () => {
+  for (const steps of [
+    { type: 'element', id: 'recurring-invoice-toggle' },
+    { type: 'task', id: 'task-recurring-invoice' },
+  ]) {
+    const r = await ask(fake({
+      status: 'answered', answer: 'Go ahead and use it.',
+      sources: ['create-invoice-button'], steps,
+    }), 'create a new recurring invoice', USERS.basicMember);
+    assert.equal(r.status, 'unknown');
+    assert.equal(r.steps, null);
+    assert.equal(r.link, null);
+    assert.ok(r.debug.trace.some((t) => t.includes('inaccessible')));
+  }
+});
+
+test('task retrieval includes steps with no keyword overlap', async () => {
+  const map = runtime();
+  const step = map.elements.find((e) => e.id === 'recurring-invoice-toggle');
+  step.label = 'Schedule';
+  step.purpose = 'Select a frequency';
+  const m = fake({
+    status: 'answered', answer: 'Set up a recurring invoice.',
+    sources: ['task-recurring-invoice'],
+    steps: { type: 'task', id: 'task-recurring-invoice' },
+  });
+  const r = await ask(m, 'set up a recurring invoice', USERS.proAdmin, { route: null }, map);
+  assert.equal(r.status, 'answered');
+  assert.deepEqual(r.steps.map((s) => s.elementId), ['create-invoice-button', 'recurring-invoice-toggle']);
+  assert.ok(m.prompts[0].facts.some((f) => f.id === step.id));
+});
+
+test('locked FAQ instructions and inaccessible route-only knowledge are not sent to the model', async () => {
+  const map = runtime();
+  map.routes.push({ path: '/restricted', label: 'Restricted', requiresRole: ['admin'] });
+  map.knowledge.push({ id: 'restricted-faq', type: 'where', questions: ['Where is restricted?'], answer: 'Open Restricted.', routes: ['/restricted'] });
+  const m = fake({ status: 'unknown', sources: [] });
+  await ask(m, 'where is restricted and how do recurring invoices work', USERS.basicMember, {}, map);
+  const ids = m.prompts[0].facts.map((f) => f.id);
+  assert.ok(!ids.includes('kb-recurring-when'));
+  assert.ok(!ids.includes('restricted-faq'));
+});
+
+test('a model cannot link to an unrelated mapped page it was not supplied', async () => {
+  const map = runtime();
+  map.routes.push({ path: '/unrelated', label: 'Unrelated' });
+  const r = await ask(fake({ status: 'answered', answer: 'Go there.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/unrelated' } }), 'what does overdue mean', USERS.proAdmin, {}, map);
+  assert.equal(r.status, 'unknown');
+  assert.equal(r.link, null);
+});
