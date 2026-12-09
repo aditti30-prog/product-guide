@@ -18,6 +18,12 @@ Goal: an accurate map of what a customer can see and do, with evidence, without 
 
 Prefer UI text over identifier names: `status: "needs_review"` tells you less than the badge text "Needs your review" and its tooltip.
 
+## Dynamic routes
+
+Record URL paths rather than source-file paths. For Next.js, keep dynamic segments such as `/[merchantId]/billing`, `/docs/[...slug]`, and `/help/[[...slug]]`. Omit route groups and other filesystem-only segments. Use the same pattern in route, element, and FAQ references. The skill preserves it at build time, and the server matches it against concrete URLs such as `/my-store/billing`.
+
+Test screen recognition with a concrete URL, including the zero-segment case for optional catch-alls. To test links from a standalone guide, supply authenticated route parameters through the server's `getUserContext` and check the returned URL. Missing required parameters should leave the response without a link.
+
 ## What counts as internal
 
 Mark `visibility: "internal"`:

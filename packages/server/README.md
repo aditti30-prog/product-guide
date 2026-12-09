@@ -45,6 +45,12 @@ app.post('/api/guide', express.json(), async (req, res) => {
 });
 ```
 
+## Dynamic routes
+
+The server accepts Next.js segments `[id]`, `[...slug]`, and `[[...slug]]` alongside `:id` patterns. Send the current pathname, such as `/my-store/billing`, in `route` to enable screen context.
+
+To generate dynamic links, return `routeParams` from `getUserContext`, for example `{ merchantId: session.merchantId }`. Use raw values from the authenticated workspace or another server-verified resource. Use string arrays for catch-all segments. This also works when the customer starts in the guide with no current pathname. If a required value is missing, the server omits the link.
+
 ## Request and response
 
 The widget posts `{ question, route, anchorsPresent, screenContext, history }`. Only screen fields declared for that page are used; anything else is dropped. No free page text is accepted.
