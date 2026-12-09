@@ -23,13 +23,15 @@ npx skills add <org>/product-guide --skill product-guide
 ```
 
 The skill reads code and edits nothing. It produces:
-- `discovery-report.md`, including the **Outside the repository** list and, if you have docs, a docs-versus-code conflict list
-- draft `product-map.json`: elements, knowledge entries, tasks, screen context fields
-- draft `denylist.json`
+- draft `product-map.json`: elements, knowledge entries, tasks, screen context fields, and the **Outside the repository** list
+- `tests.json` and `test-report.md`: realistic customer questions graded against the map
+- `decisions.md`: the one file to sign off, and `map.html`, a searchable view of the map
+- `denylist-extra.json`, derived from your code
 - a proposed diff adding `data-guide-id` attributes where needed
 
 ## 2. Review and approve (PM leads, developer supports)
 
+- [ ] Test failures in `decisions.md`: accept or change each proposed fix, and add questions your customers really ask
 - [ ] Knowledge entries: review `inferred` ones first; the wording is what customers will read
 - [ ] No entry describes internal mechanism (thresholds, formulas, internal names)
 - [ ] Each **Outside the repository** item: add an approved entry, or accept routing to sales or support
@@ -40,7 +42,7 @@ The skill reads code and edits nothing. It produces:
 - [ ] Role and plan rules match how you sell
 - [ ] Hand-off routing: plan → sales, role → admin, why/when → sales, outside-repository → as set, unknown → support
 - [ ] Masking rules cover emails, amounts, names
-- [ ] The denylist includes internal codenames the skill couldn't know
+- [ ] The derived denylist misses nothing you know is internal
 
 Approve; `approval-record.json` is written. Nothing changes in your codebase before this.
 
