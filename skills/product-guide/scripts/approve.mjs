@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// Records the owner's explicit approval of the current product map.
+// Run only after the owner has said they approve.
+// Usage: node approve.mjs <product-guide-dir> --reviewer "<name>"
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { execSync } from 'node:child_process';
+import { loadJson, validate, sha256File, printList } from './lib.mjs';
+
+const args = process.argv.slice(2);
+const dir = args[0];
+const reviewer = args[args.indexOf('--reviewer') + 1];
+if (!dir || !args.includes('--reviewer') || !reviewer) {
+  console.error('Usage: node approve.mjs <product-guide-dir> --reviewer "<name>"');
+  process.exit(2);
+}
+
+const mapPath = join(dir, 'product-map.json');
+const map = loadJson(mapPath);
+const { errors } = validate(map);
+if (errors.length) {
+  printList('Cannot approve an invalid map', errors);
+  process.exit(1);
+}
+const unacknowledged = (map.outsideRepo ?? []).filter((o) => o.acknowledged !== true).map((o) => `${o.id}: ${o.what}`);
+if (unacknowledged.length) {
+  printList('Each outside-repository item needs the owner\'s decision first', unacknowledged);
+  process.exit(1);
+}
+
+let repoRevision = 'unknown';
+try {
+  repoRevision = execSync('git rev-parse HEAD', { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+} catch {}
+
+const record = {
+  approved: true,
+  mapSha256: sha256File(mapPath),
+  reviewer,
+  approvedAt: new Date().toISOString(),
+  repoRevision,
+};
+writeFileSync(join(dir, 'approval-record.json'), JSON.stringify(record, null, 2) + '\n');
+console.log(`Approved by ${reviewer}. Any change to product-map.json now needs fresh approval.`);

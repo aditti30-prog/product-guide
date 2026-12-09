@@ -1,0 +1,12 @@
+{
+  "name": "product-guide",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "description": "Read-only in-app guide for SaaS, grounded in a product map built from your codebase",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

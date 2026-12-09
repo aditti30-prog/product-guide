@@ -1,0 +1,6 @@
+{
+  "terms": ["Project Falcon"],
+  "flags": ["beta_ai_drafts"],
+  "canaries": ["CANARY-7f3a"],
+  "allow": []
+}

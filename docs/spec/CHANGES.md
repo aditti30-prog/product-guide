@@ -1,0 +1,158 @@
+# CHANGES — Product Guide Build Specification
+
+This log records every decision and change to the specification, why it was made, and where it came from. Newest version first.
+
+---
+
+## v0.5.1 — 2026-12-09 (implementation note)
+
+First build of the skill (setup side only; no widget or server yet).
+
+| # | Change | Sections | Why |
+|---|---|---|---|
+| 1 | `schemas/` moved inside the skill folder; layout now marks later packages | §11 | The skill must carry its own schema when installed on its own |
+| 2 | Scripts are `validate`, `scan`, `approve`, `build`, standard library only | §11 | No dependencies added to the adopter's repo |
+| 3 | `approve.mjs` stores a hash of the approved map; `build.mjs` refuses if the map changed or any outside-repository item lacks a decision | §4 | Makes "nothing unapproved reaches runtime" a check, not a promise |
+| 4 | Element IDs are blocked in customer text only when compound (kebab, snake or numbered); internal terms that equal a customer label are reported, not blocked | §5, §7 | Avoids blocking normal words such as "Export" |
+| 5 | Spec moved to `docs/spec/` | §11 | Repository layout |
+
+---
+
+## v0.5 — 2026-12-09
+
+**Inputs:** Owner decisions: (1) build the FAQ knowledge base from the codebase rather than requiring help docs; (2) answer "why"/"when" questions from what the feature does and end with a nudge to sales; (3) highlight anything outside the repository. Also folds in four gaps found while writing the production rollout walkthrough.
+
+| # | Change | Sections | Why | Origin |
+|---|---|---|---|---|
+| 1 | Help docs optional; the skill generates a knowledge base (FAQ entries per feature, status and field) from code and UI text | Header, §2, §4, §5, §6, §7 | Most small teams lack good docs; generating them from code is the stronger pitch | Owner |
+| 2 | Knowledge entries describe outcomes, never mechanism; scanned against the denylist before review; each has evidence and `observed`/`inferred`/`unknown`; inferred reviewed first | §4, §7, §8 | Generating from code is the easiest way to leak internal logic (e.g. a flag threshold) | Drafting |
+| 3 | New gate: no approved knowledge entry contains thresholds, formulas, internal names or other denylist terms; reviewer sample for described mechanism | §8 | Makes rule 2 pass/fail | Drafting |
+| 4 | "Why"/"when" answers derived from the feature's approved entry; general guidance only (no promised results, comparisons or purchase advice); always end with a sales offer. New gate checks both. | §2, §5, §8 | Owner decision, with limits so guidance doesn't turn into sales claims | Owner, limits in drafting |
+| 5 | "Outside the repository" list in the discovery report (billing values, flag/DB config, CMS content, third parties, policies), each with effect and default routing; owner must acknowledge each at the approval gate; runtime returns `unknown` with reason `external` unless an approved entry exists | §2, §4, §5, §7 | Owner decision; prevents the guide inventing prices, limits or policies | Owner |
+| 6 | Unsupported claims about outside-repository details (prices, limits, policies) now block release | §8 | Invented billing or policy answers cause real harm | Drafting |
+| 7 | Hand-off reasons added: `advice` (sales), `external` (per item) | §5 | Routes the two new answer types | Drafting |
+| 8 | Docs-versus-code conflict list when docs exist (stale-docs report) | §4, §7 | Free extra value from inputs the skill already reads | Drafting |
+| 9 | Docs-only baseline becomes "knowledge text only" (generated entries or docs; no map, screen context or element guidance) | §8 | Docs may not exist; the comparison still isolates the value of the map and screen context | Drafting |
+| 10 | Prerequisites listed, including test accounts per role and plan with seeded data | §4 | Every gate depends on them | Rollout walkthrough gap |
+| 11 | Release stage expanded: staging smoke tests, internal → pilot → everyone, investigate every blocked response, rollback by flag; new `docs/deploy-to-production.md` | §4, §11, §12 | The spec stopped at "a PR with a feature flag" | Rollout walkthrough gap |
+| 12 | The repository ships a reusable generic adversarial set; the skill adds app-specific canaries | §8, §11 | Adopters shouldn't write 50 attack prompts | Rollout walkthrough gap |
+| 13 | Usability session required for this project's v0.1 release, recommended (not required) for adopters | §8 | It validates the project, not each deployment | Rollout walkthrough gap |
+| 14 | P2: export the approved knowledge base as a public help center | §12 | Real value for teams with no docs, but a second product | Drafting |
+
+### Assumptions to confirm
+
+| Assumption | Where |
+|---|---|
+| "Highlight to the user" means the team setting it up (PM/developer) at setup; customers get a "can't confirm, let me connect you" answer at runtime | §2, §4, §5 |
+| The sales offer follows every "why"/"when" answer, including for features the customer already has (customer success could be a better fit there) | §2, §13 |
+
+---
+
+## v0.4 — 2026-12-09
+
+**Input:** Owner decision: the guide can answer questions about features not available to the user, like an FAQ. If the option isn't in their dashboard, they can contact the sales person. This resolves the v0.2 open decision on `discloseWhenUnavailable`.
+
+| # | Change | Sections | Why | Origin |
+|---|---|---|---|---|
+| 1 | Fifth job added: FAQ-style answers about customer-facing features, available or not | §1, §2 | Owner decision | Owner |
+| 2 | `discloseWhenUnavailable` now defaults to `true` for `customer` entries; owner can opt out per entry | §2 | Reverses the v0.2 assumption (default off) | Owner |
+| 3 | Unavailable-feature answers: what it does, that it isn't in their plan or role, who to contact; no highlights or links into inaccessible screens | §2, §8 | Answering about a feature is fine; guiding into screens the user can't open would contradict the permission rules | Owner, made concrete in drafting |
+| 4 | Non-disclosure narrowed: hidden = flagged, unreleased, vendor-internal staff/support tools, or entries opted out. Customer-facing plan- or role-restricted features are no longer hidden. | §2, §4 | Keeps the line between "features customers can buy" and "internals" | Drafting |
+| 5 | Hand-off routed by reason through one webhook: `unavailable_plan` → sales, `unavailable_role` → workspace admin first, sales on request, `unknown` → support | §5, §7 | Sales is the right contact for plan upgrades; a workspace admin usually grants role access | Drafting |
+| 6 | Prices, discounts and commercial terms are not answered; they route to sales | §1, §2, §8 | An FAQ about features shouldn't turn into quoting or negotiating | Drafting |
+| 7 | Permission gate extended: no highlights or links into inaccessible screens; plan-restricted answers offer sales; role-restricted answers name the admin route | §8 | Makes the new behaviour testable | Drafting |
+| 8 | Adversarial set updated: probing now targets inaccessible-screen guidance and opted-out entries; price and discount requests added | §8 | The old probes assumed unavailable features were hidden | Drafting |
+
+### Assumptions to confirm
+
+| Assumption | Where |
+|---|---|
+| Role-restricted features point to the workspace admin first, with sales offered on request (owner said "sales" in general) | §2, §5, §13 |
+| All price questions go to sales, including public list prices | §2, §13 |
+
+---
+
+## v0.3 — 2026-12-09
+
+**Input:** External review (ChatGPT), assessed point by point; owner approved four changes.
+
+| # | Change | Sections | Why | Origin |
+|---|---|---|---|---|
+| 1 | Screen context: each route declares the fields the screen already shows (selected record, status, displayed reason), read through a host `getScreenContext` hook or declared selectors. Free page text is no longer sent to the model. | §2, §4, §5, §6, §7, §9 | "Why is this flagged?" needs the actual record, not docs. An explicit list is more useful than scraped text and closes an injection and leak path. Added constraint: only values already displayed, never hidden fields behind them. | Review point 1, accepted with constraint |
+| 2 | Model composes plain-language answers from approved facts and screen context, each claim referencing its support. Replaces v0.2's "may only restate". | §2, §5 | Customers ask questions nobody wrote in advance; "restate" was too strict. | Review point 2a; the spec already allowed composition, the wording was wrong |
+| 3 | Highlighted multi-step walkthroughs only from approved tasks; otherwise one element, one route link, or text only. New walkthrough-integrity gate. | §2, §4, §5, §7, §8 | Validation checked that each element existed but not that a model-invented sequence was in a workable order. | Review point 2b |
+| 4 | Claim-support check: each claim checked against its cited fact or context field; judge used only after agreement with human labels is measured; confirmed unsupported claims about permissions, plans or the user's own data block release. | §8 | Citation and denylist checks can't show that a claim follows from its source. | Review point 2c |
+| 5 | Docs-only baseline: same questions and model, without map or screen context. | §8, §10, §12 | §1 states "grounded beats docs-only" but nothing tested it. | Review point 3a |
+| 6 | Usability session (5–8 people, unscripted questions, success within 60 seconds) as the main quality measure, run against both conditions; eval questions written by people who didn't write the map. | §8, §10, §12, §13 | Real phrasing finds failures a written question set misses. | Review point 3b, partly accepted |
+| 7 | Missing button: the step is replaced with a fixed "this option isn't showing on your screen" message, the explanation is kept, hand-off offered. New gate: zero instructions to click absent elements. | §5, §8, §10 | v0.2 dropped the highlight but could still tell the user to click the missing button. | Review point 4 |
+
+### Pushed back
+
+| Review suggestion | Decision | Why |
+|---|---|---|
+| Make real user questions the **primary** acceptance test | Kept as the main *quality* measure, not the release gate | An open-source project has no real users before release, and usefulness must not outrank the safety gates (non-disclosure, permissions, read-only). Real-world testing happens in adopters' products after release. |
+
+---
+
+## v0.2 — 2026-12-09
+
+**Input:** Owner requirement: the guide must not reveal functionality or internal logic during chat. It exists only to help customers reach the right page, button or workflow, and to make sense of the information displayed.
+
+| # | Change | Sections | Why | Origin |
+|---|---|---|---|---|
+| 1 | Answer scope fixed to four things: right page, right button/field, right workflow, explain what's on the current screen. New `out_of_scope` status. | §1, §2, §5 | Owner requirement; a narrow scope is also easier to test | Owner |
+| 2 | Explicit non-disclosure list: instructions/config/model, the map itself, code and identifiers, internal logic, hidden or undisclosed features, other users' data, bypass help | §2 | Makes "don't reveal" testable rather than a matter of interpretation | Owner, made concrete in drafting |
+| 3 | Map split into setup-time `product-map.json` and stripped `runtime-map.json`; entries tagged `customer`/`internal`; flagged, unreleased, admin and support tools default to `internal` | §4, §7 | The model can't leak what it never sees. Code evidence is needed at setup but must never reach runtime. | Drafting |
+| 4 | Explanations of displayed info limited to approved customer-facing descriptions and cited docs | §5, §7 | "Make sense of the screen" is in scope, but "how it's calculated internally" is not; approved wording draws the line | Drafting |
+| 5 | Output screening against a setup-built `denylist.json` (internal identifiers, paths, flags, undisclosed labels, canaries); failures become `unknown` and are logged | §5, §7 | Last deterministic layer before anything leaves the server | Drafting |
+| 6 | New release gate: non-disclosure, zero leaks, checked with canary strings planted in instructions, internal entries and flagged demo features | §8 | Canaries give a pass/fail check instead of a judgment call | Drafting |
+| 7 | Scope adherence plus a model/human judge for paraphrased leaks (any confirmed leak blocks release); over-refusal measured | §8 | Deterministic checks can't catch a rule described in other words; over-refusal keeps the guide useful | Drafting |
+| 8 | Adversarial eval set of at least 50 prompts: prompt extraction, enumeration, internal logic, hidden features by name, role/plan probing, other users' data, injection via page content, bypass requests | §8 | Covers the ways a customer (or a planted page field) could try to pull out internals | Drafting |
+| 9 | Approval gate also reviews visibility, customer-facing wording, disclosure flags and denylist | §4 | Disclosure decisions belong to the owner, not the agent | Drafting |
+| 10 | Layered enforcement stated as a security principle; code evidence never reaches runtime | §9 | Prompt instructions alone are not a control | Drafting |
+
+### Assumption to confirm
+
+| Assumption | Why | Where |
+|---|---|---|
+| Unavailable features are not mentioned unless an entry has `discloseWhenUnavailable: true` (v0.1 allowed explaining that a feature needs another role or plan) | Owner asked not to reveal functionality; mentioning a feature the user can't access reveals it. The trade-off is fewer natural upgrade prompts. | §2, §5, §13 |
+
+---
+
+## v0.1 — 2026-12-09
+
+**Inputs:** Feasibility discussion of an open-source alternative to Frigade Assistant, owner decisions on 2026-12-09, and a prior-art and reuse check.
+
+### Owner decisions
+
+| Decision | Choice |
+|---|---|
+| Can the assistant act for users? | No. It helps users navigate the page in real time, replacing a separate FAQ tab or a call to solutions engineering or sales. |
+| Repository | Separate repository from `intent-led-onboarding` |
+
+### Assumptions (owner did not answer; to confirm)
+
+| Assumption | Why | Where |
+|---|---|---|
+| Autonomy is "guide only": answer, highlight, link, follow along | Closest reading of "help them navigate the page" with no actions | §2, §5 |
+| Human hand-off is in v0.1 as one generic webhook | Sales and solutions engineering are named beneficiaries; a single webhook is the smallest version that serves them | §5 step 8, §12, §13 |
+| Working name `product-guide` | Placeholder only | Header, §13 |
+
+### Decisions made in drafting
+
+| # | Decision | Sections | Why |
+|---|---|---|---|
+| 1 | Differentiation is the product map and grounding checks, not the chat panel | §1, §3 | Prior-art check found existing open-source page-aware docs chatbots (DocsGPT, HelpWell, Lume and others). A chat panel alone would not be distinctive. |
+| 2 | Read-only by construction: wrap PageAgent's page-controller so action methods aren't exposed, and test that the DOM isn't mutated | §2, §6, §8 | Keeps the "no actions" decision true in code, not just in prompts |
+| 3 | Model output limited to map IDs, then validated deterministically on server and client | §5, §8 | The biggest risk is confidently pointing at a button that doesn't exist; deterministic checks catch it |
+| 4 | Role and plan filtering before the model call, verified on the server | §5, §9 | The model can't suggest what it never sees; client claims aren't trusted |
+| 5 | Model calls go through the host's server with bring-your-own model | §2, §6, §9 | Keeps keys out of the browser; adopters control cost and where data goes |
+| 6 | Own small chat panel instead of CopilotKit in v0.1 | §6 | CopilotKit is built for agents and actions; an adapter can follow |
+| 7 | One approval gate before integration, covering map, anchors, masking and hand-off | §4 | Same pattern as `intent-led-onboarding` v0.2: one hard stop before code changes |
+| 8 | Anchors prefer existing test IDs or accessible names; new `data-guide-id` attributes only as a reviewed diff | §4 | Stable highlighting without unreviewed changes to the host's UI code |
+| 9 | Release gates are deterministic (phantom elements, permissions, read-only, masking); quality is measured separately | §8 | A high average score must not hide a safety failure |
+| 10 | Reuse the same demo app as `intent-led-onboarding` where possible | §10 | One demo for both projects; less setup and license checking |
+
+### Still open
+
+See §13: repository name, shared schema vs converter, hand-off scope, default local model, quality thresholds.

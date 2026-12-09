@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "path": "/invoices",
+      "label": "Invoices",
+      "visibility": "customer",
+      "status": "observed",
+      "evidence": ["src/routes.tsx"]
+    },
+    {
+      "path": "/invoices/:id/edit",
+      "label": "Edit invoice",
+      "visibility": "customer",
+      "status": "observed",
+      "screenContext": [
+        { "name": "invoiceStatus", "meaning": "Status badge shown at the top of the invoice", "source": { "hook": "invoice.status" } }
+      ],
+      "evidence": ["src/routes.tsx", "src/invoices/EditInvoice.tsx"]
+    },
+    {
+      "path": "/admin/risk-queue",
+      "label": "Risk queue",
+      "visibility": "internal",
+      "status": "observed",
+      "evidence": ["src/admin/RiskQueue.tsx"]
+    }
+  ],
+  "elements": [
+    {
+      "id": "create-invoice-button",
+      "label": "New invoice",
+      "purpose": "Starts a new invoice for a customer",
+      "route": "/invoices",
+      "anchor": { "type": "testid", "value": "new-invoice" },
+      "visibility": "customer",
+      "status": "observed",
+      "evidence": ["src/invoices/InvoiceList.tsx"]
+    },
+    {
+      "id": "recurring-invoice-toggle",
+      "label": "Make recurring",
+      "purpose": "Turns a saved invoice into a recurring schedule",
+      "route": "/invoices/:id/edit",
+      "anchor": { "type": "guide-id", "value": "recurring-invoice-toggle", "proposed": true },
+      "requiresRole": ["admin", "billing"],
+      "requiresEntitlement": ["recurring-invoices"],
+      "unavailableReason": "Recurring invoices need the Pro plan and a billing or admin role.",
+      "discloseWhenUnavailable": true,
+      "visibility": "customer",
+      "status": "observed",
+      "evidence": ["src/invoices/RecurringToggle.tsx"]
+    },
+    {
+      "id": "risk-override",
+      "label": "Override risk hold",
+      "route": "/admin/risk-queue",
+      "anchor": null,
+      "visibility": "internal",
+      "status": "observed",
+      "evidence": ["src/admin/RiskQueue.tsx"],
+      "notes": "Staff-only tool"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-recurring-invoice",
+      "title": "Set up a recurring invoice",
+      "steps": ["create-invoice-button", "recurring-invoice-toggle"],
+      "visibility": "customer",
+      "status": "observed",
+      "evidence": ["src/invoices/InvoiceList.tsx", "src/invoices/RecurringToggle.tsx"]
+    }
+  ],
+  "knowledge": [
+    {
+      "id": "kb-invoice-overdue",
+      "type": "meaning",
+      "questions": ["What does Overdue mean?", "why is my invoice overdue"],
+      "answer": "Overdue means the due date has passed and the invoice hasn't been paid yet. You can send a reminder from the invoice page.",
+      "elements": [],
+      "routes": ["/invoices/:id/edit"],
+      "visibility": "customer",
+      "status": "observed",
+      "evidence": ["src/invoices/StatusBadge.tsx", "src/i18n/en.json"]
+    },
+    {
+      "id": "kb-recurring-when",
+      "type": "why-when",
+      "questions": ["When should I use recurring invoices?"],
+      "answer": "Recurring invoices suit customers you bill the same amount on a regular schedule, so you don't recreate the invoice each time.",
+      "elements": ["recurring-invoice-toggle"],
+      "visibility": "customer",
+      "status": "inferred",
+      "evidence": ["src/invoices/RecurringToggle.tsx"]
+    }
+  ],
+  "outsideRepo": [
+    {
+      "id": "ext-plan-limits",
+      "what": "Invoice limits per plan",
+      "whyUnknown": "Limits are read from the billing provider at runtime",
+      "effect": "The guide can say a limit exists but can't state the number",
+      "routing": "sales",
+      "acknowledged": false,
+      "answer": null,
+      "evidence": ["src/billing/limits.ts"]
+    }
+  ]
+}
