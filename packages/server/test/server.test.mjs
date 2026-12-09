@@ -187,3 +187,40 @@ test('server screening matches the skill scanner', () => {
     assert.deepEqual(serverScan(s, denylist), skillScan(s, denylist), s);
   }
 });
+
+test('Next.js billing routes survive the build, supply screen context, and link to the authenticated workspace', async () => {
+  const path = '/[merchantId]/billing';
+  const map = buildRuntimeMap({
+    routes: [
+      { path, label: 'Billing', visibility: 'customer', screenContext: [{ name: 'status', meaning: 'Billing status' }] },
+    ],
+    knowledge: [
+      { id: 'billing', visibility: 'customer', questions: ['Where is billing?'], answer: 'Open Billing.', routes: [path] },
+    ],
+  }, 'test');
+  const model = fake(({ facts }) => ({
+    status: 'answered', answer: 'Open Billing.', sources: ['billing'],
+    steps: { type: 'route', path: facts.find((fact) => fact.id === 'billing').pages[0] },
+  }));
+  const guide = guideWith(model, map, {
+    getUserContext: () => ({ ...USERS.proAdmin, routeParams: { merchantId: 'my store' } }),
+  });
+  const request = new Request('http://localhost/guide', {
+    method: 'POST',
+    body: JSON.stringify({
+      question: 'Where is billing?',
+      route: '/other-store/billing',
+      screenContext: { status: 'Active' },
+      routeParams: { merchantId: 'other-store' },
+    }),
+  });
+  const response = await (await guide.handler(request)).json();
+  assert.equal(model.prompts[0].currentPage.path, path);
+  assert.equal(model.prompts[0].screen['screen:status'].value, 'Active');
+  assert.equal(response.link.path, '/my%20store/billing');
+  assert.equal((await guide.answer({ question: 'Where is billing?' }, USERS.proAdmin)).link, null);
+  const fromGuide = await guide.answer({ question: 'Where is billing?' }, {
+    ...USERS.proAdmin, routeParams: { merchantId: 'my-store' },
+  });
+  assert.equal(fromGuide.link.path, '/my-store/billing');
+});

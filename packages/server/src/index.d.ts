@@ -4,6 +4,8 @@ export interface GuideUser {
   plan: string | null;
   /** Entitlement keys this user's plan includes, matching requiresEntitlement in the map. */
   entitlements: string[];
+  /** Raw URL parameter values verified by the app server, used to build dynamic links. */
+  routeParams?: Record<string, string | string[]>;
 }
 
 export interface ModelOptions {

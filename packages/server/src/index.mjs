@@ -1,7 +1,7 @@
 // Product Guide server. Mount guide.handler (and optionally guide.handoffHandler) in your backend.
 // Works with any framework that speaks the Fetch API (Next.js route handlers, Remix, Hono, Bun, Deno);
 // for Express, see the README adapter.
-import { findRoute, cleanScreenContext, selectFacts, buildPrompt, validateReply, SYSTEM_PROMPT } from './core.mjs';
+import { hasAccess, findRoute, cleanScreenContext, selectFacts, buildPrompt, validateReply, SYSTEM_PROMPT } from './core.mjs';
 import { makeModelCaller } from './model.mjs';
 
 export { SYSTEM_PROMPT, DEFAULT_TEXTS, screen, scanText } from './core.mjs';
@@ -21,7 +21,8 @@ export function createGuide(options) {
   /** Answer one question for a known user. Exposed for tests and evals. */
   async function answer(input, user) {
     const question = String(input?.question ?? '').trim().slice(0, MAX_QUESTION);
-    const route = findRoute(runtimeMap, String(input?.route ?? ''));
+    const matchedRoute = findRoute(runtimeMap, String(input?.route ?? ''));
+    const route = matchedRoute && hasAccess(matchedRoute, user).ok ? matchedRoute : null;
     const screenCtx = cleanScreenContext(route, input?.screenContext);
     const history = Array.isArray(input?.history) ? input.history.map(String).slice(-3) : [];
     const anchorsPresent = Array.isArray(input?.anchorsPresent) ? input.anchorsPresent.map(String) : null;
@@ -86,5 +87,5 @@ export function createGuide(options) {
   return { answer: (input, user) => answer(input, normaliseUser(user)), handler, handoffHandler };
 }
 
-const normaliseUser = (u) => ({ id: u.id, role: u.role ?? null, plan: u.plan ?? null, entitlements: Array.isArray(u.entitlements) ? u.entitlements : [] });
+const normaliseUser = (u) => ({ id: u.id, role: u.role ?? null, plan: u.plan ?? null, entitlements: Array.isArray(u.entitlements) ? u.entitlements : [], routeParams: u.routeParams ?? {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

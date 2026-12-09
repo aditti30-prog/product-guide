@@ -1,19 +1,12 @@
 // Product Guide server core: pick facts, build the prompt, validate the model's reply, screen text.
 // Standard library only. Every rule here is deterministic; the model only chooses among supplied facts.
 
+import { findRoute, resolveRoute } from './routes.mjs';
+export { findRoute, routeMatches } from './routes.mjs';
+
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 // ---------- routes and access ----------
-
-export function routeMatches(pattern, path) {
-  if (pattern === path) return true;
-  const re = new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\/:[^/]+/g, '/[^/]+') + '/?$');
-  return re.test(path);
-}
-
-export function findRoute(map, path) {
-  return arr(map.routes).find((r) => routeMatches(r.path, path)) ?? null;
-}
 
 /** Can this user use something with these requirements? */
 export function hasAccess(x, user) {
@@ -120,6 +113,8 @@ Rules:
 - If a feature is marked "available": false, do not tell the customer how to use it.
 - Every statement must come from a fact or screen value; list their ids in "sources".
 
+For a page link, copy the approved route pattern exactly. The server fills in any URL parameters.
+
 Reply with JSON only, no other text:
 {"status":"answered"|"unavailable"|"unknown"|"out_of_scope","answer":"short plain-language reply, 1-3 sentences","sources":["fact ids or screen:<name>"],"steps":null|{"type":"task","id":"..."}|{"type":"element","id":"..."}|{"type":"route","path":"..."}}
 
@@ -132,7 +127,7 @@ export function buildPrompt({ question, history, facts, screen, route }) {
     earlierQuestions: arr(history).slice(-3),
     screen: Object.fromEntries(Object.entries(screen).map(([k, v]) => [`screen:${k}`, v])),
     facts: [
-      ...facts.knowledge.map((k) => ({ id: k.id, kind: 'faq', type: k.type, answer: k.answer })),
+      ...facts.knowledge.map((k) => ({ id: k.id, kind: 'faq', type: k.type, answer: k.answer, pages: k.routes })),
       ...facts.elements.map((e) => ({ id: e.id, kind: 'element', label: e.label, purpose: e.purpose, page: e.route, available: e.available })),
       ...facts.tasks.map((t) => ({ id: t.id, kind: 'task', title: t.title, available: t.available })),
       ...facts.outside.map((o) => ({ id: o.id, kind: 'topic', what: o.what, answer: o.answer ?? null })),
@@ -297,7 +292,8 @@ function validateCore(raw, ctx) {
     } else if (st.type === 'route') {
       const r = findRoute(map, String(st.path ?? ''));
       if (!r || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
-      link = { path: r.path, label: r.label };
+      const path = resolveRoute(r.path, user.routeParams);
+      if (path && findRoute(map, path) === r) link = { path, label: r.label };
     } else {
       trace.push('unapproved step shape; shown as text only');
     }
