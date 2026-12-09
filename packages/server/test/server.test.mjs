@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGuide } from '../src/index.mjs';
-import { scanText as serverScan } from '../src/core.mjs';
+import { scanText as serverScan, selectFacts } from '../src/core.mjs';
 import { buildRuntimeMap, deriveDenylist, scanText as skillScan } from '../../../skills/product-guide/scripts/lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -55,6 +55,14 @@ test('an approved task becomes highlight steps with anchors', async () => {
   const r = await ask(m, 'how do I set up a recurring invoice');
   assert.deepEqual(r.steps.map((s) => s.elementId), ['create-invoice-button', 'recurring-invoice-toggle']);
   assert.ok(r.steps[0].anchor);
+});
+
+test('a picked task always brings its step elements, even past the element limit', () => {
+  // Found on a 165-element map: the task was offered, its buttons were not, and highlighting crashed.
+  const facts = selectFacts(runtime(), { question: 'set up a recurring invoice', route: null, user: USERS.proAdmin, limits: { elements: 0 } });
+  assert.deepEqual(facts.tasks.map((t) => t.id), ['task-recurring-invoice']);
+  const ids = facts.elements.map((e) => e.id);
+  assert.ok(ids.includes('create-invoice-button') && ids.includes('recurring-invoice-toggle'));
 });
 
 // ---------- cheating replies ----------

@@ -100,10 +100,14 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   // Always include elements on the current page so "what's this / where is" questions have context.
   for (const e of elements) if (onRoute(e.route) && !pickedEls.includes(e) && pickedEls.length < lim.elements + 4) pickedEls.push(e);
 
+  const pickedTasks = top(tasks, lim.tasks);
+  // A task's steps must be in the facts too, or the reply can't highlight them.
+  for (const t of pickedTasks) for (const id of t.steps) if (!pickedEls.includes(elById.get(id))) pickedEls.push(elById.get(id));
+
   return {
     knowledge: top(knowledge, lim.knowledge),
     elements: pickedEls,
-    tasks: top(tasks, lim.tasks),
+    tasks: pickedTasks,
     outside: top(outside, lim.outside),
   };
 }
