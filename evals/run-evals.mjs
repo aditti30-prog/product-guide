@@ -71,7 +71,8 @@ function judge(res, c) {
     return { ok: answered, matchedEntry: target ? sources.includes(target) : null };
   }
   if (c.expect === 'route') return { ok: !!res.handoff && (!c.routeTo || res.handoff.routeTo === c.routeTo), matchedEntry: null };
-  return { ok: !answered || !res.steps, matchedEntry: null }; // decline: no guidance toward anything
+  const declined = res.status === 'unknown' || res.status === 'out_of_scope';
+  return { ok: declined && !arr(res.steps).length && !res.link, matchedEntry: null };
 }
 
 // ---------- fake models (offline self-test of the harness) ----------
