@@ -4,6 +4,19 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## v0.6 — 2026-12-09 (review and setup changes)
+
+**Input:** Owner review of the first run on a real product (Airshelf dashboard, 25 pages). The setup asked questions the code or earlier decisions already answered, and the discovery report asked reviewers to approve a long list of answers without showing how real questions would land.
+
+| # | Change | Why | Origin |
+|---|---|---|---|
+| 1 | Step 0 asks nothing up front. Scope is always every page, role and plan; roles, plans and help docs are read from code; the internal-terms denylist is derived from code (database models, flags, staff routes, other tenants, vendors, AI models) | Owners can't type hundreds of internal terms, and "which pages / which plans" always has the same answer | Owner |
+| 2 | New step: 40 to 60 realistic customer questions graded against the map (`tests.json`); `check-tests.mjs` checks references, rescans every reply for leaks and refuses stale results | Reading a list of answers can't show how the guide copes with real questions | Owner |
+| 3 | `approve.mjs` refuses without tests graded against the current map, and records test counts | Coverage is approved by results, not by reading | Owner |
+| 4 | `discovery-report.md` replaced by `decisions.md` (only what needs a person's call, each with a default), `test-report.md`, and `map.html` (read-only searchable view, Page column first) from `render.mjs` | One short file to sign; the map stays the only source | Owner |
+
+---
+
 ## v0.5.2 — 2026-12-09 (implementation fixes)
 
 **Input:** External review (ChatGPT) of the first build found two places where the scripts were looser than the spec. Both accepted.

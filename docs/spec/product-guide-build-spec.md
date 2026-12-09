@@ -96,7 +96,9 @@ The chat panel itself is a commodity. The differentiation is the **product map**
 
 | Artifact | Required content |
 |---|---|
-| `discovery-report.md` | Evidence-backed capability summary, roles, plans, unknowns, limitations; an "Outside the repository" section; and, if docs exist, docs-versus-code conflicts (a stale-docs report) |
+| `decisions.md` | The one sign-off file: test failures with proposed fixes, "Outside the repository" topics with routing, guessed answers, visibility calls, product issues found, and, if docs exist, docs-versus-code conflicts |
+| `tests.json`, `test-report.md` | Realistic customer questions graded against the map; approval requires results for the current map |
+| `map.html` | Read-only, searchable view of the map for reviewers |
 | `product-map.json` | Setup-time source of truth, reviewed at the approval gate. Version, routes, elements (stable ID, label, customer-facing description, route, anchor, required role, required plan/entitlement, `discloseWhenUnavailable`, `visibility`: `customer` / `internal`), tasks (approved step sequences), screen context fields per route (name, customer-facing meaning, source as hook key or selector, mask rule), knowledge entries (question forms, customer-facing answer, type: `where` / `how` / `can-i` / `meaning` / `why-when`, related elements, evidence status), outside-repository items with their routing, doc references, plus setup-only fields (`evidence` file paths, notes). Never shipped to the runtime as is. |
 | `runtime-map.json` | Built from `product-map.json` by a deterministic script: only `customer`-visibility entries and customer-facing fields; evidence, notes, internal entries and flagged or unreleased features removed. This is the only map the server uses. |
 | `denylist.json` | Built at setup: internal identifiers, file paths, API paths, flag names, labels of internal or undisclosed entries, and canary strings. Used by output screening (§5) and evals (§8). |

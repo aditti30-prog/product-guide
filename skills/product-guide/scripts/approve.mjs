@@ -28,6 +28,16 @@ if (unacknowledged.length) {
   process.exit(1);
 }
 
+const tests = loadJsonIfExists(join(dir, 'tests.json'), null);
+if (!tests?.cases?.length) {
+  printList('Cannot approve without test results', ['Write and grade tests.json, then run check-tests.mjs (see references/testing.md).']);
+  process.exit(1);
+}
+if (tests.mapSha256 !== sha256File(mapPath)) {
+  printList('Cannot approve: tests are stale', ['product-map.json changed after the tests were graded. Re-check and run check-tests.mjs --record.']);
+  process.exit(1);
+}
+
 const deny = deriveDenylist(map, loadJsonIfExists(join(dir, 'denylist-extra.json'), {}));
 const blocked = scanMap(map, deny, { repoRoot: repoRootOf(resolve(dir)) })
   .filter((f) => f.status === 'block')
@@ -48,6 +58,8 @@ const record = {
   reviewer,
   approvedAt: new Date().toISOString(),
   repoRevision,
+  testCases: tests.cases.length,
+  testsPassed: tests.cases.filter((c) => c.verdict === 'pass').length,
 };
 writeFileSync(join(dir, 'approval-record.json'), JSON.stringify(record, null, 2) + '\n');
 console.log(`Approved by ${reviewer}. Any change to product-map.json now needs fresh approval.`);

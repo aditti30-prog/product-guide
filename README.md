@@ -4,7 +4,7 @@ An open-source, read-only, in-app guide for SaaS products. Customers ask "how do
 
 What makes it different from a docs chatbot: a coding-agent skill reads your codebase and builds a **reviewed product map and FAQ knowledge base**, and every answer is checked against it. The guide never points at a button that isn't there, never shows a feature as available to someone who can't use it, and never reveals internal logic.
 
-> **Status:** early. The setup skill (map, knowledge base, outside-repository report, approval and build) is here. The widget and server come next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
+> **Status:** early. The setup skill (map, knowledge base, outside-repository list, question tests, review, approval and build) is here. The widget and server come next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
 
 ## What the skill produces
 
@@ -12,8 +12,10 @@ Run it inside your app's repository with a coding agent that supports skills. It
 
 | File | What it is |
 |---|---|
-| `discovery-report.md` | What it found, what it inferred, what it couldn't see, and the decisions it needs from you |
-| `product-map.json` | Routes, elements, step sequences, screen context fields, FAQ entries, outside-repository items |
+| `product-map.json` | The guide's only source: routes, elements, step sequences, screen context fields, FAQ entries, outside-repository items |
+| `decisions.md` | The one file you sign off: test failures, topics the code can't answer, guessed answers, visibility calls, product issues |
+| `tests.json`, `test-report.md` | Realistic customer questions graded against the map, and the results |
+| `map.html` | A read-only, searchable view of the whole map. Edits go into the JSON |
 | `proposed-anchors.patch` | Stable `data-guide-id` attributes it suggests, not applied |
 | `approval-record.json` | Written only when you approve |
 | `runtime-map.json`, `denylist.json` | Built after approval; what the guide's server will use |
@@ -31,11 +33,13 @@ Node 18+, no dependencies. From `skills/product-guide/`:
 ```bash
 node scripts/validate.mjs <repo>/product-guide/product-map.json
 node scripts/scan.mjs <repo>/product-guide/product-map.json --extra <repo>/product-guide/denylist-extra.json
+node scripts/check-tests.mjs <repo>/product-guide --record
+node scripts/render.mjs <repo>/product-guide
 node scripts/approve.mjs <repo>/product-guide --reviewer "Your Name"   # only after you approve
 node scripts/build.mjs <repo>/product-guide
 ```
 
-`build.mjs` refuses to run if the map changed after approval or any outside-repository item lacks a decision.
+`approve.mjs` refuses without test results graded against the current map. `build.mjs` refuses to run if the map changed after approval or any outside-repository item lacks a decision.
 
 ## Develop
 

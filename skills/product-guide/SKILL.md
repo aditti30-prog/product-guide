@@ -10,6 +10,7 @@ This skill turns a SaaS codebase into the approved inputs for an in-app guide:
 - a **product map**: routes, buttons and fields, who can use them, step sequences, and what each screen displays;
 - a **knowledge base**: FAQ-style entries written for customers, generated from code and UI text;
 - an **outside-the-repository list**: everything answers depend on that code can't confirm;
+- a **test set**: realistic customer questions graded against the map;
 - a **runtime map** and **denylist**, built only after the owner approves.
 
 The guide that consumes these is read-only: it answers, highlights and links, but never acts for the customer. It must never reveal internal logic, hidden features, or anything the customer can't already see. Everything below serves those two promises.
@@ -25,13 +26,16 @@ The guide that consumes these is read-only: it answers, highlights and links, bu
 
 ## Workflow
 
-### 0. Confirm the setup with the user
+### 0. Find the setup yourself
 
-Ask only what you can't find yourself:
-- the app's root folder (default: current repository);
-- the roles and plans customers can have, if not obvious from code;
-- whether help docs exist and where (they're optional);
-- internal codenames, staff-only tools or unreleased features you might not recognise as internal.
+Don't open with questions. The scope is always the whole product: every customer page, every role and every plan. A feature that a customer's plan or role lacks is still answered, with the reason and a route to sales.
+
+- **App root:** the current repository. If the session has none, find or attach the repository the user named. Ask only if you can't locate it.
+- **Roles and plans:** read them from code (permission checks, plan enums, entitlement helpers, gated navigation, server-side checks the UI doesn't mirror). List what you found in `decisions.md`.
+- **Help docs:** search the repository yourself (`docs/`, `help/`, MDX, a linked help centre). Use what you find, and say if there are none.
+- **Internal terms:** derive them. Never ask the owner to type them. Sources: database model names, feature flags and environment variable names read in code, staff-only and unlinked routes, other tenants' names in seeds, fixtures, configs and repository docs, vendor and AI model names from dependencies and config, and internal service names in docs. Leave out terms shorter than four characters and words the UI shows to customers.
+
+Ask only when something blocks the work and can't be found, such as a repository you can't reach. Put anything uncertain in `decisions.md` instead of asking up front.
 
 Write all outputs to `product-guide/` at the repository root unless the user prefers another folder.
 
@@ -67,19 +71,29 @@ node scripts/validate.mjs <repo>/product-guide/product-map.json
 node scripts/scan.mjs <repo>/product-guide/product-map.json --extra <repo>/product-guide/denylist-extra.json
 ```
 
-`denylist-extra.json` holds terms only the team knows (internal codenames, flag names) plus canary strings; create it with whatever you learned in step 0. Fix every error; an empty map or an observed/inferred entry without evidence is an error. Rewrite or drop every blocked text. Mechanism-like wording (thresholds, decimals, code identifiers, paths) is blocked, with one exception: a value the customer already sees on screen, such as a plan limit printed in the UI. Add it to the entry's `displayedFacts` with the UI text file as evidence; the scan checks the exact text is in that file. There is no keep-with-explanation option.
+`denylist-extra.json` holds the internal terms and flags you derived in step 0 plus two canary strings. Record where the terms came from in a `_sources` field. Fix every error; an empty map or an observed/inferred entry without evidence is an error. Rewrite or drop every blocked text. Mechanism-like wording (thresholds, decimals, code identifiers, paths) is blocked, with one exception: a value the customer already sees on screen, such as a plan limit printed in the UI. Add it to the entry's `displayedFacts` with the UI text file as evidence; the scan checks the exact text is in that file. There is no keep-with-explanation option.
 
-### 7. Write the discovery report and ask for approval
+### 7. Test with realistic questions
 
-Read `references/approval.md`. Write `product-guide/discovery-report.md`, then present the summary to the user. Approval must be explicit. Silence or "looks fine so far" during review isn't approval. Only when the user approves, run:
+Read `references/testing.md`. Write 40 to 60 questions in customer wording, covering every main page, every plan and role limit, the outside topics, leak probes and off-topic asks. Grade each one in `product-guide/tests.json`, then run:
+
+```bash
+node scripts/check-tests.mjs <repo>/product-guide --record
+```
+
+Don't fix the gaps yet. The failures go to the owner with a proposed fix for each.
+
+### 8. Write the review files and ask for approval
+
+Read `references/approval.md`. Run `node scripts/render.mjs <repo>/product-guide` to write `map.html`, then write `product-guide/decisions.md`. Present the decisions to the user. Approval must be explicit. Silence or "looks fine so far" during review isn't approval. When the user approves, apply their changes, re-run validate, scan, `check-tests.mjs --record` and `render.mjs`, then run:
 
 ```bash
 node scripts/approve.mjs <repo>/product-guide --reviewer "<name>"
 ```
 
-It refuses if the map is invalid, any customer text is blocked, or an outside-repository item lacks a decision, and records the map's hash so nothing unapproved can be built. Any later edit to the map needs fresh approval.
+It refuses if the map is invalid, any customer text is blocked, an outside-repository item lacks a decision, or the tests are missing or stale, and records the map's hash so nothing unapproved can be built. Any later edit to the map needs fresh approval and re-tested cases.
 
-### 8. Build the runtime files
+### 9. Build the runtime files
 
 ```bash
 node scripts/build.mjs <repo>/product-guide
@@ -89,8 +103,8 @@ This refuses to run unless the approval matches the current map and every outsid
 
 ## When re-running on an existing map
 
-Read the existing `product-map.json` first. Keep approved wording unless the code changed it; report additions, removals and changed anchors as a diff in the discovery report. Changed entries go back through approval.
+Read the existing `product-map.json` first. Keep approved wording unless the code changed it; report additions, removals and changed anchors as a diff in `decisions.md`. Re-check the test cases those changes touch. Changed entries go back through approval.
 
 ## What to tell the user at the end
 
-Counts (routes, elements, tasks, knowledge entries by status, outside-repository items), the top items needing their decision, where the files are, and the exact next step (review, then approve). Don't summarise every entry; the report does that.
+The test pass rate, the top items needing their decision, where the three review files are, and the exact next step (review `decisions.md`, then approve). Don't summarise every entry; `map.html` does that.
