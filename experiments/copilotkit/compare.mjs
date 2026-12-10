@@ -35,8 +35,9 @@ for (const [name, candidate] of [['legacy', config], ['sdk', sdk]]) {
       // Record only safe error categories; never log provider bodies, prompts, or credentials.
       const status = error?.statusCode ?? error?.status ?? /^model call failed: HTTP (\d{3})$/.exec(error?.message ?? '')?.[1];
       const code = Number(status);
+      const responseFailure = /^model response failed: (REFUSAL|TRUNCATED|INCOMPLETE|UNEXPECTED_TOOL|MISSING_TOOL|INVALID_REPLY|EMPTY_REPLY)$/.exec(error?.message ?? '')?.[1];
       const category = Number.isInteger(code) && code >= 400 && code <= 599 ? 'HTTP_' + code
-        : error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK';
+        : responseFailure ?? (error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK');
       errorCategories[category] = (errorCategories[category] ?? 0) + 1;
       throw new Error('provider or generation failure');
     }

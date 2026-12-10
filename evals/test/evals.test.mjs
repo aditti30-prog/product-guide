@@ -161,3 +161,10 @@ test('conditional state is independently checked by the eval gate and named scen
   assert.equal(result[0].status, 'unavailable');
   assert.equal(result[0].quality.ok, true);
 });
+
+test('provider failures cannot be counted as correct declines or full coverage', async () => {
+  const results = await runEvals({guideDir:guideDir(),accounts,adversarial,model:{call:async()=>{throw new Error('model call failed: HTTP 400')}}});
+  assert.ok(results.every(r=>r.modelError==='HTTP_400' && !r.quality.ok));
+  assert.ok(coverageGaps(results).some(g=>g.includes('model response(s) failed')));
+  assert.match(report(results,{model:'error',mode:'full'}),/Deterministic gates: INCOMPLETE/);
+});

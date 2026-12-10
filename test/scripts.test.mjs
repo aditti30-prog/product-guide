@@ -196,7 +196,8 @@ test('approve and build: gates, stripping and change detection', () => {
   assert.ok(!runtimeText.includes('risk-override') && !runtimeText.includes('/admin/risk-queue'), 'internal entries removed');
   assert.ok(!/"evidence"|whyUnknown|"notes"|displayedFacts/.test(runtimeText), 'setup-only fields removed');
   const denylist = JSON.parse(readFileSync(join(dir, 'denylist.json'), 'utf8'));
-  assert.deepEqual(denylist.shownFacts, ['2.5 GB']);
+  assert.deepEqual(denylist.shownFactsBySource, { 'kb-invoice-overdue': ['2.5 GB'] });
+  assert.ok(!('shownFacts' in denylist));
   assert.ok(existsSync(join(dir, 'approval-record.json')));
 
   map.knowledge[0].answer += ' Edited.';
@@ -257,4 +258,11 @@ test('alternate question forms are validated, screened and preserved for retriev
   assert.ok(blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot })).some(f => f.where.includes('question')));
   map.elements[0].questions = 'not an array';
   assert.ok(validate(map).errors.some(e => e.includes('questions must')));
+});
+
+test('invalid role or entitlement requirements cannot be silently compiled as unrestricted', () => {
+  for (const [group,key,value] of [['routes','requiresRole','admin'],['routes','requiresEntitlement',[null]],['elements','requiresRole',['']],['elements','requiresEntitlement',{}],['elements','discloseWhenUnavailable','true']]) {
+    const map=load(); map[group][0][key]=value;
+    assert.ok(validate(map).errors.some(e=>e.includes(key)),group+' '+key);
+  }
 });

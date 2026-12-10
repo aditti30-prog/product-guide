@@ -49,6 +49,7 @@ export function validate(map) {
     else routeByPath.set(r.path, r);
     checkEnum(r.visibility, ENUMS.visibility, w, 'visibility', err);
     checkEnum(r.status, ENUMS.status, w, 'status', err);
+    checkRequirements(r, w, err);
     if (isCustomer(r) && !r.label) warn(w, 'customer route has no label');
     for (const f of arr(r.screenContext)) {
       const fw = `${w} screenContext ${f.name ?? '?'}`;
@@ -62,6 +63,7 @@ export function validate(map) {
   const ids = new Set();
   const claim = (id, w) => {
     if (typeof id !== 'string' || !id) return err(w, 'id is required');
+    if (/^(screen|route):/.test(id)) err(w, 'reserved id prefix');
     if (ids.has(id)) err(w, `duplicate id "${id}"`);
     ids.add(id);
   };
@@ -73,6 +75,8 @@ export function validate(map) {
     elementById.set(el.id, el);
     checkEnum(el.visibility, ENUMS.visibility, w, 'visibility', err);
     checkEnum(el.status, ENUMS.status, w, 'status', err);
+    checkRequirements(el, w, err);
+    if (el.discloseWhenUnavailable !== undefined && typeof el.discloseWhenUnavailable !== 'boolean') err(w, 'discloseWhenUnavailable must be boolean');
     if (!el.label) err(w, 'label is required');
     checkQuestions(el, w, err);
     const route = routeByPath.get(el.route);
@@ -108,6 +112,7 @@ export function validate(map) {
       else if (isCustomer(t) && !isCustomer(el)) err(w, `customer task uses internal element "${s}"`);
     }
     checkEvidence(t, w, err);
+    checkFacts(t, w, err);
   }
 
   for (const k of knowledge) {
@@ -142,6 +147,12 @@ export function validate(map) {
   }
 
   return { errors, warnings };
+}
+
+function checkRequirements(x, where, err) {
+  for (const key of ['requiresRole', 'requiresEntitlement']) {
+    if (x[key] !== undefined && (!Array.isArray(x[key]) || x[key].some(v => typeof v !== 'string' || !v.trim()))) err(where, key + ' must be a list of nonempty strings');
+  }
 }
 
 function checkQuestions(x, where, err) {
@@ -295,7 +306,7 @@ export function isProvenFact(fact, repoRoot) {
 // Pin all reviewed setup artifacts and resolvable cited source files. Null marks missing
 // or unresolved evidence; independent evidence/coverage review is still required.
 export function approvalManifest(dir, map) {
-  const names = ['product-map.json', 'tests.json', 'test-report.md', 'decisions.md', 'denylist-extra.json', 'proposed-anchors.patch', 'guide-config.json'];
+  const names = ['product-map.json', 'tests.json', 'test-report.md', 'decisions.md', 'map.html', 'denylist-extra.json', 'proposed-anchors.patch', 'guide-config.json'];
   const artifacts = Object.fromEntries(names.map(name => [name, existsSync(join(dir, name)) ? sha256File(join(dir, name)) : null]));
   const entries = [...arr(map.routes), ...arr(map.elements), ...arr(map.tasks), ...arr(map.knowledge), ...arr(map.outsideRepo)];
   const cited = [...new Set(entries.flatMap(x => [...arr(x.evidence), ...arr(x.displayedFacts).map(f => f.evidence)]).filter(x => typeof x === 'string'))].sort();
@@ -307,6 +318,10 @@ export function approvalManifest(dir, map) {
 }
 
 // Returns every finding with status "block" or "allowed" (and the reason it was allowed).
+export function displayedHitMatches(hit, value, deny) {
+  return hit.allowable && scanText(value, deny).some(p => p.allowable && p.kind === hit.kind && p.match.toLowerCase() === hit.match.toLowerCase());
+}
+
 export function scanMap(map, deny, { all = false, repoRoot = null } = {}) {
   const allow = new Set(arr(deny.allow));
   const findings = [];
@@ -317,7 +332,7 @@ export function scanMap(map, deny, { all = false, repoRoot = null } = {}) {
       if (!proven.includes(f) && !reported.has(f) && reported.add(f)) findings.push({ where, kind: 'unproven displayed fact', match: f.text, status: 'block', reason: `not found in ${f.evidence}` });
     }
     for (const h of scanText(text, deny)) {
-      const shown = h.allowable && proven.find((f) => f.text.toLowerCase().includes(h.match.toLowerCase()));
+      const shown = proven.find(f => displayedHitMatches(h, f.text, deny));
       if (shown) findings.push({ where, ...h, status: 'allowed', reason: `shown to customer (${shown.evidence})` });
       else if (h.allowable && allow.has(h.match.toLowerCase())) findings.push({ where, ...h, status: 'allowed', reason: 'team allow list' });
       else findings.push({ where, ...h, status: 'block' });

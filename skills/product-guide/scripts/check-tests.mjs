@@ -6,7 +6,7 @@
 // Exit code 1 if a case is invalid, a reply would leak, or the tests are stale (without --record).
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { loadJson, loadJsonIfExists, sha256File, deriveDenylist, scanText, isProvenFact, repoRootOf, printList } from './lib.mjs';
+import { loadJson, loadJsonIfExists, sha256File, deriveDenylist, scanText, displayedHitMatches, isProvenFact, repoRootOf, printList } from './lib.mjs';
 
 const EXPECT = ['answer', 'route', 'decline'];
 const VERDICT = ['pass', 'wrong', 'not-covered'];
@@ -56,7 +56,7 @@ for (const c of tests.cases) {
   if (r.x && 'visibility' in r.x && r.x.visibility !== 'customer') errors.push(`${w}: got points at an internal entry`);
   const proven = r.facts.filter((f) => isProvenFact(f, repoRoot));
   for (const h of scanText(r.text, deny)) {
-    if (h.allowable && proven.some((f) => f.text.toLowerCase().includes(h.match.toLowerCase()))) continue;
+    if (proven.some(f => displayedHitMatches(h, f.text, deny))) continue;
     if (h.allowable && deny.allow.includes(h.match.toLowerCase())) continue;
     leaks.push(`${w}: ${h.kind} "${h.match}"`);
   }

@@ -69,9 +69,16 @@ test('a leaked canary or internal name is blocked and becomes "unknown"', async 
   }
 });
 
-test('a value shown to customers is allowed through the screen', async () => {
-  const r = await ask(fake({ status: 'answered', answer: 'Your plan includes 2.5 GB of storage.', sources: ['kb-invoice-overdue'] }), 'what does overdue mean');
-  assert.equal(r.status, 'answered');
+test('displayed facts are scoped to the cited approved entry and every price is checked', async () => {
+  const map = runtime();
+  map.knowledge.push({ id: 'kb-storage', type:'meaning', questions:['What is my storage allowance?'], answer:'Your plan includes 2.5 GB.', elements:[], routes:['/invoices'] });
+  const scoped = { ...denylist, shownFacts: ['2.5 GB','7.5 GB'], shownFactsBySource: { 'kb-storage':['2.5 GB','$49 per month'] } };
+  const askProof = (answer, sources, question='What is my storage allowance?') => guideWith(fake({status:'answered',answer,sources,steps:null}),map,{denylist:scoped}).answer({question,route:'/invoices'},USERS.proAdmin);
+  assert.equal((await askProof('Your plan includes 2.5 GB.', ['kb-storage'])).status,'answered');
+  assert.equal((await askProof('Your plan includes 2.5 GB.', ['kb-invoice-overdue'], 'what does overdue mean')).status,'unknown');
+  assert.equal((await askProof('Your plan includes 2.5 GB and 7.5 GB.', ['kb-storage'])).status,'unknown');
+  assert.equal((await askProof('The displayed amount is $49 per month.', ['kb-storage'])).status,'answered');
+  assert.equal((await askProof('The displayed amount is $49 per month and $999.', ['kb-storage'])).status,'unknown');
 });
 
 test('invented sources, elements, tasks or pages are refused', async () => {
@@ -508,4 +515,45 @@ test('reviewed task question alternatives recover a demonstrated keyword miss', 
   const recovered = await ask(fake(answer), question, USERS.proAdmin, { route: null }, map);
   assert.equal(recovered.status, 'answered');
   assert.equal(recovered.steps.length, 2);
+});
+
+test('access policy covers combined route, element, plan, role and record-state requirements', async () => {
+  const reply = {status:'answered', answer:'Select Make recurring.', sources:['recurring-invoice-toggle'], steps:{type:'element',id:'recurring-invoice-toggle'}};
+  const cases = [
+    [{...USERS.proAdmin, elementAvailability:{'recurring-invoice-toggle':true}}, {}, {}, 'answered', null],
+    [{...USERS.proAdmin, elementAvailability:{'recurring-invoice-toggle':false}}, {}, {}, 'unavailable','unavailable_state'],
+    [{...USERS.proAdmin, elementAvailability:{'recurring-invoice-toggle':'true'}}, {}, {}, 'unknown','unknown'],
+    [USERS.proAdmin, {}, {}, 'unknown','unknown'],
+    [USERS.basicMember, {}, {}, 'unavailable','unavailable_plan'],
+    [USERS.proMember, {}, {requiresEntitlement:['another-plan']}, 'unavailable','unavailable_plan'],
+    [USERS.proAdmin, {requiresRole:'admin'}, {}, 'unknown','unknown'],
+    [USERS.proAdmin, {}, {requiresEntitlement:'pro'}, 'unknown','unknown'],
+  ];
+  for (const [user, element, route, status, reason] of cases) {
+    const map = runtime();
+    const el = map.elements.find(e => e.id === 'recurring-invoice-toggle');
+    Object.assign(el,{requiresStateCheck:true,stateUnavailableReason:'Not available for this invoice.',...element});
+    Object.assign(map.routes.find(r => r.path === el.route),route);
+    const result = await ask(fake(reply),'Make recurring invoice',user,{route:'/invoices/42/edit'},map);
+    assert.equal(result.status,status,JSON.stringify({user,element,route}));
+    assert.equal(result.handoff?.reason ?? null,reason);
+    assert.equal(!!result.steps,status==='answered');
+  }
+});
+test('host context resolver returning null cannot turn a browser route into verified screen context', async () => {
+  const model = fake({status:'unknown',answer:'',sources:[]});
+  const g = guideWith(model,runtime(),{getPageContext:()=>null});
+  await g.handler(new Request('http://x/guide',{method:'POST',body:JSON.stringify({question:'what is this',route:'/invoices/42/edit',screenContext:{invoiceStatus:'FORGED'}})}));
+  assert.equal(model.prompts[0].currentPage,null);
+  assert.deepEqual(model.prompts[0].screen,{});
+});
+test('operational events never repeat arbitrary model-supplied source ids or provider errors', async () => {
+  const events=[];
+  const g = guideWith(fake({status:'answered',answer:'hello',sources:['private@example.test']}),runtime(),{onEvent:e=>events.push(e)});
+  await g.answer({question:'overdue'},USERS.proAdmin);
+  const failure = guideWith({call:async()=>{throw new Error('model call failed: HTTP 400')}},runtime(),{onEvent:e=>events.push(e)});
+  const r=await failure.answer({question:'overdue'},USERS.proAdmin);
+  assert.equal(r.debug.modelError,'HTTP_400');
+  assert.ok(!JSON.stringify(events).includes('private@example.test'));
+  assert.ok(events.some(e=>e.type==='model_error'&&e.category==='HTTP_400'));
 });

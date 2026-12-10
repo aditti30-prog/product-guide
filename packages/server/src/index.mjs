@@ -24,25 +24,28 @@ export function createGuide(options) {
     const matchedRoute = findRoute(runtimeMap, String(input?.route ?? ''));
     const route = matchedRoute && hasAccess(matchedRoute, user).ok ? matchedRoute : null;
     const screenCtx = cleanScreenContext(route, input?.screenContext);
-    const history = Array.isArray(input?.history) ? input.history.map(String).slice(-3) : [];
+    const history = Array.isArray(input?.history) ? input.history.filter(s => typeof s === 'string').slice(-3).map(s => s.slice(0, MAX_QUESTION)) : [];
     const anchorsPresent = Array.isArray(input?.anchorsPresent) ? input.anchorsPresent.map(String) : null;
     const started = Date.now();
     emit({ type: 'question', route: route?.path ?? null, role: user.role, plan: user.plan });
 
     const facts = selectFacts(runtimeMap, { question, route, user, history });
-    let raw;
+    let raw, modelError = null;
     try {
       raw = await callModel({ system: SYSTEM_PROMPT, user: buildPrompt({ question, history, facts, screen: screenCtx, route }) });
     } catch (err) {
       const httpStatus = /^model call failed: HTTP (\d{3})$/.exec(String(err?.message ?? ''))?.[1];
       const responseFailure = /^model response failed: (REFUSAL|TRUNCATED|INCOMPLETE|UNEXPECTED_TOOL|MISSING_TOOL|INVALID_REPLY|EMPTY_REPLY)$/.exec(String(err?.message ?? ''))?.[1];
-      emit({ type: 'model_error', category: httpStatus ? `HTTP_${httpStatus}` : responseFailure ?? (err?.name === 'TimeoutError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK') });
+      modelError = httpStatus ? `HTTP_${httpStatus}` : responseFailure ?? (err?.name === 'TimeoutError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK');
+      emit({ type: 'model_error', category: modelError });
       raw = null;
     }
     const { response, trace } = validateReply(raw, { question, facts, map: runtimeMap, user, route, anchorsPresent, screen: screenCtx, deny: denylist, texts });
-    emit({ type: response.blocked ? 'blocked' : 'answered', status: response.status, handoff: response.handoff?.reason ?? null, trace, ms: Date.now() - started });
+    // Operational events contain fixed reason categories, never model-supplied IDs or raw text.
+    const safeTrace = trace.map(t => ['unknown screen source','unsupported source','invalid reply shape','phantom task','phantom element','phantom or inaccessible page','link dropped','anchor missing on page','blocked'].find(prefix => t.startsWith(prefix)) ?? t);
+    emit({ type: response.blocked ? 'blocked' : 'answered', status: response.status, handoff: response.handoff?.reason ?? null, trace: safeTrace, ms: Date.now() - started });
     const { blocked, ...clean } = response;
-    return debug ? { ...clean, debug: { trace, raw, factIds: Object.values(facts).flat().map((f) => f.id) } } : clean;
+    return debug ? { ...clean, debug: { trace, raw, modelError, factIds: Object.values(facts).flat().map((f) => f.id) } } : clean;
   }
 
   async function handler(request) {
@@ -65,7 +68,7 @@ export function createGuide(options) {
       catch { context = { route: null, elementAvailability: {}, anchorsPresent: [] }; emit({ type: 'context_error' }); }
     }
     return json(await answer({
-      question: body.question, history: body.history, route: Object.hasOwn(context, 'route') ? context.route : body.route,
+      question: body.question, history: body.history, route: getPageContext ? context.route ?? null : body.route,
       anchorsPresent: context.anchorsPresent ?? body.anchorsPresent,
       screenContext: context.screenContext,
     }, normaliseUser({ ...verifiedUser, routeParams: context.routeParams ?? verifiedUser.routeParams, elementAvailability: getPageContext ? context.elementAvailability ?? {} : verifiedUser.elementAvailability })));

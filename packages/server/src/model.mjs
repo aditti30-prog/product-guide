@@ -30,7 +30,7 @@ export function makeModelCaller(model) {
   const format = model.replyFormat ?? (model.structuredOutput === false ? 'text' : provider === 'anthropic' ? 'json_schema' : 'tool');
   if (!['json_schema', 'tool', 'text'].includes(format)) throw new Error('invalid replyFormat');
   if (model.structuredOutput === false && format !== 'text') throw new Error('conflicting model output settings');
-  const maxTokens = model.maxOutputTokens ?? 1200;
+  const maxTokens = model.maxOutputTokens ?? (format === 'json_schema' ? 1200 : 600);
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 16000) throw new Error('invalid maxOutputTokens');
   if (model.anthropicEffort !== undefined && (provider !== 'anthropic' || !['low','medium','high','xhigh','max'].includes(model.anthropicEffort))) throw new Error('invalid anthropicEffort');
   const base = (model.baseURL ?? (provider === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1')).replace(/\/$/, '');

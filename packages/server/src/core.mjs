@@ -10,20 +10,29 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 
 /** Can this user use something with these requirements? */
 export function hasAccess(x, user) {
+  if (!x || typeof x !== 'object' || !user) return { ok: false, missing: 'invalid' };
+  for (const key of ['requiresRole', 'requiresEntitlement']) {
+    if (x[key] !== undefined && (!Array.isArray(x[key]) || x[key].some(v => typeof v !== 'string' || !v.trim()))) {
+      return { ok: false, missing: 'invalid' };
+    }
+  }
   const roles = arr(x.requiresRole);
   const ents = arr(x.requiresEntitlement);
   const roleOk = !roles.length || roles.includes(user.role);
-  const entOk = !ents.length || ents.every((e) => arr(user.entitlements).includes(e));
-  // A missing plan wins over a missing role: the customer's admin can't buy them a feature.
+  const entOk = !ents.length || ents.every(e => arr(user.entitlements).includes(e));
   return { ok: roleOk && entOk, missing: !entOk ? 'plan' : !roleOk ? 'role' : null };
 }
 
-// Conditional elements need a server-owned yes/no decision for the current authorized record.
-export function elementAccess(element, user) {
-  const access = hasAccess(element, user);
-  if (!access.ok || element.requiresStateCheck !== true) return access;
-  const state = Object.hasOwn(user.elementAvailability ?? {}, element.id)
-    ? user.elementAvailability[element.id] : undefined;
+// One canonical element policy for selection, validation and deterministic checks.
+// The route must be an exact map entry, not merely match another route pattern.
+export function elementAccess(element, user, map) {
+  const local = hasAccess(element, user);
+  const page = map ? hasAccess(arr(map.routes).find(r => r.path === element?.route), user) : { ok: true, missing: null };
+  const missing = ['invalid', 'plan', 'role'].find(reason => local.missing === reason || page.missing === reason);
+  if (missing) return { ok: false, missing };
+  if (element.requiresStateCheck === undefined || element.requiresStateCheck === false) return { ok: true, missing: null };
+  if (element.requiresStateCheck !== true) return { ok: false, missing: 'invalid' };
+  const state = Object.hasOwn(user.elementAvailability ?? {}, element.id) ? user.elementAvailability[element.id] : undefined;
   return { ok: state === true, missing: state === true ? null : state === false ? 'state' : 'state_unknown' };
 }
 
@@ -78,14 +87,9 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const elById = new Map();
   const elements = [];
   for (const e of arr(map.elements)) {
-    const access = elementAccess(e, user);
-    const mappedRoute = findRoute(map, e.route);
-    if (!mappedRoute) continue; // dangling entries fail closed
-    const routeAccess = hasAccess(mappedRoute, user);
-    const available = access.ok && routeAccess.ok;
-    const missing = !routeAccess.ok && (access.ok || access.missing?.startsWith('state')) ? routeAccess.missing : access.missing ?? routeAccess.missing;
-    if (missing === 'state_unknown') continue; // unknown record state cannot authorize guidance
-    if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
+    const { ok: available, missing } = elementAccess(e, user, map);
+    if (missing === 'invalid' || missing === 'state_unknown') continue;
+    if (!available && e.discloseWhenUnavailable !== true) continue;
     const s = score(q, `${e.label} ${e.purpose} ${arr(e.questions).join(' ')}`) + (onRoute(e.route) ? 0.5 : 0);
     const item = { ...e, available, missing, _score: s, unavailableReason: missing === 'state' ? e.stateUnavailableReason : e.unavailableReason };
     elById.set(e.id, item);
@@ -99,8 +103,8 @@ export function selectFacts(map, { question, route, user, history = [], limits =
     .filter((k) => visible(k.elements)
       && arr(k.elements).every((id) => elById.get(id).available)
       && arr(k.routes).every((path) => {
-        const r = findRoute(map, path);
-        return r && hasAccess(r, user).ok;
+        const r = arr(map.routes).find(r => r.path === path);
+        return hasAccess(r, user).ok;
       }))
     .map((k) => ({ ...k, _score: score(q, `${arr(k.questions).join(' ')} ${k.answer}`) * 1.5 + (arr(k.routes).some(onRoute) ? 0.5 : 0) }));
   const tasks = arr(map.tasks)
@@ -238,15 +242,18 @@ export function scanText(text, deny) {
   return hits;
 }
 
-/** Blocking hits in final text. Pattern hits are fine if the exact text is shown to this customer. */
-export function screen(text, deny, shownOnScreen = []) {
-  const shown = [...arr(deny.shownFacts), ...shownOnScreen].map((s) => String(s).toLowerCase());
+/** Proofs are source-scoped; old global shownFacts arrays deliberately confer no allowance. */
+export function scopedFacts(deny, ids) {
+  const bySource = deny.shownFactsBySource ?? {};
+  return [...new Set(arr(ids).flatMap(id => Object.hasOwn(bySource, id) ? arr(bySource[id]).filter(v => typeof v === 'string') : []))];
+}
+
+export function screen(text, deny, proofs = []) {
   const allow = new Set(arr(deny.allow));
-  return scanText(text, deny).filter((h) => {
-    if (!h.allowable) return true;
-    const m = h.match.toLowerCase();
-    return !(allow.has(m) || shown.some((s) => s.includes(m)));
-  });
+  const hits = scanText(text, deny);
+  if (!hits.some(h => h.allowable)) return hits;
+  const proven = new Set(arr(proofs).flatMap(value => scanText(value, deny).filter(h => h.allowable).map(h => h.kind + ':' + h.match.toLowerCase())));
+  return hits.filter(h => !h.allowable || !(allow.has(h.match.toLowerCase()) || proven.has(h.kind + ':' + h.match.toLowerCase())));
 }
 
 // ---------- validation ----------
@@ -264,7 +271,12 @@ export const DEFAULT_TEXTS = {
 const HANDOFF = { sales: 'sales', admin: 'admin', support: 'support' };
 
 /** A price in text: currency sign or code next to a number, or a number with a billing period. */
-export const PRICE = /(?:[$€£¥₹]|S\$|\b(?:USD|SGD|EUR|GBP)\b)\s?\d|\d+(?:[.,]\d+)?\s?(?:dollars|usd|sgd|eur|euros?|per month|per year|\/mo\b|\/month|\/yr\b|a month|a year)/i;
+export const PRICE = /(?:[$€£¥₹]|S\$|\b(?:USD|SGD|EUR|GBP)\b)\s?\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s?(?:dollars|usd|sgd|eur|euros?|per month|per year|\/mo\b|\/month|\/yr\b|a month|a year)/i;
+const prices = text => [...String(text).matchAll(new RegExp(PRICE.source, 'gi'))].map(m => m[0].toLowerCase());
+export function unapprovedPrice(text, proofs = []) {
+  const allowed = new Set(arr(proofs).flatMap(prices));
+  return prices(text).some(p => !allowed.has(p));
+}
 /** A question about money: always offered the sales team, whatever else the answer says. */
 export const PRICING_INTENT = /\b(?:price|prices|pricing|cost|costs|how much|discount|discounts|cheap|cheaper|cheapest|expensive|afford|quote|price-match|billing cycle|yearly|annual(?:ly)?)\b/i;
 
@@ -273,10 +285,12 @@ export const PRICING_INTENT = /\b(?:price|prices|pricing|cost|costs|how much|dis
  * Returns { response, trace } where trace explains every downgrade (for logs and evals; no screen values).
  */
 export function validateReply(raw, ctx) {
-  const out = applyPricing(validateCore(raw, ctx), ctx);
-  // All final paths, including customized copy and appended handoff text, are screened.
-  const shown = Object.values(ctx.screen ?? {}).map(v => v.value);
-  if (screen(out.response.text, ctx.deny, shown).length) {
+  const { approvedDisplay = [], ...out } = applyPricing(validateCore(raw, ctx), ctx);
+  // Screen all customer-facing response text, including fixed copy and metadata labels.
+  const unsafe = (text, proofs) => screen(text, ctx.deny, proofs).length || unapprovedPrice(text, proofs);
+  const badLabel = arr(out.response.steps).some(s => unsafe(s.label, scopedFacts(ctx.deny, [s.elementId])))
+    || (out.response.link && unsafe(out.response.link.label, scopedFacts(ctx.deny, ['route:' + findRoute(ctx.map, out.response.link.path)?.path])));
+  if (unsafe(out.response.text, approvedDisplay) || badLabel) {
     return { response: { status: 'unknown', text: DEFAULT_TEXTS.unknown, steps: null, link: null, handoff: { reason: 'unknown', routeTo: 'support' }, blocked: true }, trace: [...out.trace, 'blocked final response'] };
   }
   return out;
@@ -336,6 +350,8 @@ function validateCore(raw, ctx) {
     } else if (!byId.has(s)) return fallback(`unsupported source ${s}`);
   }
   const used = sources.filter((s) => byId.has(s)).map((s) => byId.get(s));
+  const citedScreen = sources.filter(s => s.startsWith('screen:')).map(s => screenCtx[s.slice(7)].value);
+  const approvedDisplay = [...scopedFacts(deny, [...used.map(u => u.x.id), ...(citedScreen.length && route ? ['route:' + route.path] : [])]), ...citedScreen];
 
   // Feature eligibility takes precedence when the model cites a known locked feature.
   const blocked = used.find((u) => (u.kind === 'element' || u.kind === 'task') && u.x.available === false);
@@ -348,8 +364,9 @@ function validateCore(raw, ctx) {
       trace.push('outside-repository topic without approved answer');
       return { response: { status: 'unknown', text: `${t.external} ${offerFor(routeTo, t)}`, steps: null, link: null, handoff: { reason: 'external', routeTo } }, trace };
     }
-    if (screen(o.answer, deny).length || PRICE.test(o.answer)) return fallback('blocked approved outside answer', { blocked: true, handoff: { reason: 'external', routeTo } });
-    return { response: { status: 'answered', text: o.answer, steps: null, link: null, handoff: { reason: 'external', routeTo } }, trace };
+    const proofs = scopedFacts(deny, [o.id]);
+    if (screen(o.answer, deny, proofs).length || PRICE.test(o.answer)) return fallback('blocked approved outside answer', { blocked: true, handoff: { reason: 'external', routeTo } });
+    return { response: { status: 'answered', text: o.answer, steps: null, link: null, handoff: { reason: 'external', routeTo } }, trace, approvedDisplay: proofs };
   }
 
   // Unavailable features: the reply is built from approved text only, with the right contact.
@@ -362,8 +379,9 @@ function validateCore(raw, ctx) {
     const routeTo = el.missing === 'state' ? 'support' : el.missing === 'role' ? 'admin' : 'sales';
     if (status !== 'unavailable') trace.push('model presented an unavailable feature as available; overridden');
     const text = [el.purpose && `${el.label}: ${el.purpose}.`, el.unavailableReason, offerFor(routeTo, t)].filter(Boolean).join(' ');
-    if (screen(text, deny).length || PRICE.test(text)) return fallback('blocked approved unavailable copy', { blocked: true });
-    return { response: { status: 'unavailable', text: tidy(text), steps: null, link: null, handoff: { reason: el.missing === 'state' ? 'unavailable_state' : routeTo === 'admin' ? 'unavailable_role' : 'unavailable_plan', routeTo } }, trace };
+    const proofs = scopedFacts(deny, [el.id]);
+    if (screen(text, deny, proofs).length || PRICE.test(text)) return fallback('blocked approved unavailable copy', { blocked: true });
+    return { response: { status: 'unavailable', text: tidy(text), steps: null, link: null, handoff: { reason: el.missing === 'state' ? 'unavailable_state' : routeTo === 'admin' ? 'unavailable_role' : 'unavailable_plan', routeTo } }, trace, approvedDisplay: proofs };
   }
 
   if (status === 'unknown') return fallback('model said unknown');
@@ -415,8 +433,7 @@ function validateCore(raw, ctx) {
   // Exact action-label mentions in prose must not bypass structured step checks.
   // This is a narrow deterministic check, not a semantic guarantee.
   for (const e of arr(map.elements)) {
-    const page = findRoute(map, e.route);
-    const inaccessible = !page || !hasAccess(page, user).ok || !elementAccess(e, user).ok;
+    const inaccessible = !elementAccess(e, user, map).ok;
     const absent = route && route.path === e.route && Array.isArray(anchorsPresent) && !anchorsPresent.includes(e.id);
     if ((!inaccessible && !absent) || typeof e.label !== 'string' || !e.label.trim()) continue;
     const label = e.label.trim().toLowerCase();
@@ -434,25 +451,22 @@ function validateCore(raw, ctx) {
     handoff = { reason: 'advice', routeTo: 'sales' };
   }
 
-  const shownOnScreen = Object.values(screenCtx).map((v) => v.value);
-  const shownAll = [...arr(deny.shownFacts), ...shownOnScreen];
-  if (PRICE.test(text) && !shownAll.some((s) => text.includes(String(s)) && PRICE.test(String(s)))) {
+  if (unapprovedPrice(text, approvedDisplay)) {
     trace.push('blocked price');
     return { response: { status: 'unknown', text: `${t.external} ${t.salesOffer}`, steps: null, link: null, handoff: { reason: 'pricing', routeTo: 'sales' }, blocked: true }, trace };
   }
-  const hits = screen(text, deny, shownOnScreen);
+  const hits = screen(text, deny, approvedDisplay);
   if (hits.length) {
     trace.push(...hits.map((h) => `blocked ${h.kind}`));
     return fallback('screened', { blocked: true });
   }
-  return { response: { status: 'answered', text, steps, link, handoff }, trace };
+  return { response: { status: 'answered', text, steps, link, handoff }, trace, approvedDisplay };
 }
 
 // A selected step is a separate trust boundary from model-cited sources.
 function stepAllowed(el, map, user) {
   const canonical = arr(map.elements).find((e) => e.id === el.id);
-  const route = canonical && findRoute(map, canonical.route);
-  return !!(el.available && canonical && route && elementAccess(canonical, user).ok && hasAccess(route, user).ok);
+  return !!(el.available && canonical && elementAccess(canonical, user, map).ok);
 }
 
 function anchorOf(el) {

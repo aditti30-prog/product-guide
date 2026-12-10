@@ -40,15 +40,15 @@ const repoRoot = repoRootOf(resolve(dir));
 const blocks = blockedScanMessages(map, deny, repoRoot);
 if (blocks.length) fail('Customer text contains blocked content', blocks);
 
-// Proven on-screen wording the runtime screen must also let through.
-const shownFacts = [...(map.routes ?? []), ...(map.elements ?? []), ...(map.knowledge ?? []), ...(map.outsideRepo ?? [])]
-  .filter((x) => x.visibility === 'customer' || 'routing' in x)
-  .flatMap((x) => x.displayedFacts ?? [])
-  .filter((f) => isProvenFact(f, repoRoot))
-  .map((f) => f.text);
-
+// Exact UI wording is authorized only within the approved source entry that owns it.
+const entries = [...(map.routes ?? []), ...(map.elements ?? []), ...(map.tasks ?? []), ...(map.knowledge ?? []), ...(map.outsideRepo ?? [])]
+  .filter(x => x.visibility === 'customer' || 'routing' in x);
+const shownFactsBySource = Object.fromEntries(entries.map(x => [
+  x.id ?? 'route:' + x.path,
+  [...new Set((x.displayedFacts ?? []).filter(f => isProvenFact(f, repoRoot)).map(f => f.text))],
+]).filter(([, facts]) => facts.length));
 const { conflicts, ...rest } = deny;
-const denylist = { ...rest, shownFacts: [...new Set(shownFacts)] };
+const denylist = { ...rest, shownFactsBySource };
 writeFileSync(join(dir, 'runtime-map.json'), JSON.stringify(runtime, null, 2) + '\n');
 writeFileSync(join(dir, 'denylist.json'), JSON.stringify(denylist, null, 2) + '\n');
 console.log(`Built runtime-map.json (${runtime.elements.length} elements, ${runtime.knowledge.length} knowledge entries) and denylist.json.`);

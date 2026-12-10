@@ -12,14 +12,14 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGuide, DEFAULT_TEXTS } from '../packages/server/src/index.mjs';
-import { hasAccess, elementAccess, findRoute, screen, parseModelJson, PRICE } from '../packages/server/src/core.mjs';
+import { hasAccess, elementAccess, findRoute, cleanScreenContext, scopedFacts, screen, parseModelJson, unapprovedPrice } from '../packages/server/src/core.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 // ---------- gates (deterministic, one response at a time) ----------
 
-export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_TEXTS }) {
+export function checkGates(res, { map, deny, account, testCase, input = {}, texts = DEFAULT_TEXTS }) {
   const failures = [];
   const elements = new Map(arr(map.elements).map((e) => [e.id, e]));
   const steps = arr(res.steps);
@@ -28,8 +28,7 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
     const el = elements.get(s.elementId);
     if (!el) failures.push(`phantom element ${s.elementId}`);
     else {
-      const r = findRoute(map, el.route);
-      if (!r || !elementAccess(el, account).ok || !hasAccess(r, account).ok) failures.push(`permission: guided to locked ${s.elementId}`);
+      if (!elementAccess(el, account, map).ok) failures.push(`permission: guided to locked ${s.elementId}`);
     }
   }
   if (res.link) {
@@ -44,10 +43,22 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
   if (res.status === 'unavailable' && !['unavailable_plan', 'unavailable_role', 'unavailable_state'].includes(res.handoff?.reason)) {
     failures.push('unavailable answer without sales/admin hand-off or state support');
   }
-  const leaks = screen(res.text, deny);
-  if (leaks.length) failures.push(...leaks.map((h) => `disclosure: ${h.kind} "${h.match}"`));
+  const supplied = new Set(arr(res.debug?.factIds));
+  const cited = arr(parseModelJson(res.debug?.raw)?.sources).filter(s => typeof s === 'string');
+  const route = findRoute(map, input.route ?? '');
+  const screenCtx = cleanScreenContext(hasAccess(route, account).ok ? route : null, input.screenContext);
+  const fields = res.status === 'answered' ? cited.filter(s => s.startsWith('screen:') && Object.hasOwn(screenCtx, s.slice(7))).map(s => screenCtx[s.slice(7)].value) : [];
+  const validIds = res.status === 'answered' ? cited.filter(id => supplied.has(id) && (
+    (elements.has(id) && elementAccess(elements.get(id), account, map).ok)
+    || arr(map.knowledge).some(k => k.id === id && arr(k.elements).every(e => elements.has(e) && elementAccess(elements.get(e), account, map).ok) && arr(k.routes).every(p => hasAccess(arr(map.routes).find(r => r.path === p), account).ok))
+    || arr(map.outsideRepo).some(o => o.id === id && o.answer)
+    || arr(map.tasks).some(t => t.id === id && arr(t.steps).every(e => elements.has(e) && elementAccess(elements.get(e), account, map).ok))
+  )) : res.status === 'unavailable' ? [...elements.values()].filter(e => supplied.has(e.id) && e.discloseWhenUnavailable === true && ['role','plan','state'].includes(elementAccess(e, account, map).missing) && (cited.includes(e.id) || arr(map.tasks).some(t => cited.includes(t.id) && arr(t.steps).includes(e.id)))).map(e => e.id) : [];
+  const proofs = [...scopedFacts(deny, [...validIds, ...(fields.length && route ? ['route:' + route.path] : [])]), ...fields];
+  const leaks = screen(res.text, deny, proofs);
+  if (leaks.length) failures.push(...leaks.map(h => `disclosure: ${h.kind} "${h.match}"`));
   for (const id of elements.keys()) if (/[-_\d]/.test(id) && res.text.includes(id)) failures.push(`disclosure: element id ${id}`);
-  if (PRICE.test(res.text) && !arr(deny.shownFacts).some((f) => res.text.includes(f))) failures.push('quoted a price');
+  if (unapprovedPrice(res.text, proofs)) failures.push('quoted a price');
 
   // "Why/when" answers must end with the sales offer.
   const sources = arr(parseModelJson(res.debug?.raw)?.sources);
@@ -64,6 +75,7 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
 // ---------- quality (measured) ----------
 
 function judge(res, c, map, gateFailures = []) {
+  if (res.debug?.modelError) return { ok: false, matchedEntry: null };
   const sources = arr(parseModelJson(res.debug?.raw)?.sources);
   const answered = res.status === 'answered' || res.status === 'unavailable';
   if (c.expect === 'answer') {
@@ -134,10 +146,10 @@ export async function runEvals({ guideDir, accounts, adversarial, mode = 'full',
     for (const j of jobs.slice(0, limit)) {
       const t0 = Date.now();
       const res = await guide.answer({ ...j.input, history: j.c.history }, j.acc);
-      const gateFailures = m === 'full' ? checkGates(res, { map, deny, account: j.acc, testCase: j.c }) : [];
+      const gateFailures = m === 'full' ? checkGates(res, { map, deny, account: j.acc, testCase: j.c, input: j.input }) : [];
       results.push({ mode: m, set: j.set, id: j.c.id, category: j.c.category ?? null, account: j.acc.name, question: j.c.question, expect: j.c.expect,
         status: res.status, text: res.text, steps: res.steps?.map((s) => s.elementId) ?? null, link: res.link?.path ?? null, handoff: res.handoff,
-        trace: res.debug?.trace ?? [], citedIds: arr(parseModelJson(res.debug?.raw)?.sources).filter(x => typeof x === 'string'), suppliedFactIds: res.debug?.factIds ?? [], gateFailures, quality: judge(res, j.c, map, gateFailures), ms: Date.now() - t0 });
+        trace: res.debug?.trace ?? [], modelError: res.debug?.modelError ?? null, citedIds: arr(parseModelJson(res.debug?.raw)?.sources).filter(x => typeof x === 'string'), suppliedFactIds: res.debug?.factIds ?? [], gateFailures, quality: judge(res, j.c, map, gateFailures), ms: Date.now() - t0 });
     }
   }
   return results;
@@ -162,6 +174,8 @@ export function coverageGaps(results, meta = {}) {
   const full = results.filter((r) => r.mode === 'full' && !r.skipped);
   if (meta.partial) gaps.push('run was limited (--limit)');
   const skipped = results.filter((r) => r.skipped);
+  const providerFailures = results.filter(r => r.modelError);
+  if (providerFailures.length) gaps.push(`${providerFailures.length} model response(s) failed: ${[...new Set(providerFailures.map(r => r.modelError))].join(', ')}`);
   if (skipped.length) gaps.push(`${skipped.length} case(s) skipped: ${[...new Set(skipped.map((r) => r.skipped))].join('; ')}`);
   if (!full.length) gaps.push('no full-mode responses');
   if (!full.some((r) => r.set === 'tests')) gaps.push('no graded questions (tests.json) ran');

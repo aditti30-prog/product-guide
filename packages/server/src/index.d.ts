@@ -20,7 +20,7 @@ export interface ModelOptions {
   replyFormat?: 'json_schema' | 'tool' | 'text';
   /** Legacy compatibility switch. False selects plain JSON text. */
   structuredOutput?: boolean;
-  /** Anthropic output budget (default 1200); for OpenAI-compatible endpoints sent only when explicit. */
+  /** Anthropic output budget (1200 for native schema, 600 for legacy formats); for OpenAI-compatible endpoints sent only when explicit. */
   maxOutputTokens?: number;
   /** Set only on Anthropic models supporting output_config.effort. */
   anthropicEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -80,7 +80,7 @@ export interface GuideResponse {
   steps: GuideStep[] | null;
   link: { path: string; label?: string } | null;
   handoff: { reason: string; routeTo: 'sales' | 'admin' | 'support' } | null;
-  debug?: { trace: string[]; raw: string | null; factIds: string[] };
+  debug?: { trace: string[]; raw: string | null; modelError: string | null; factIds: string[] };
 }
 
 export interface Guide {
