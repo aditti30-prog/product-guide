@@ -1,0 +1,39 @@
+name: CopilotKit demo browser tests
+on:
+  push:
+    branches: ['experiment/copilotkit-reuse']
+    paths:
+      - 'experiments/copilotkit/**'
+      - 'packages/server/**'
+      - '.github/workflows/copilotkit-demo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/copilotkit/demo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm ls @ag-ui/client @copilotkit/runtime @copilotkit/react-core
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: copilotkit-demo-browser
+          path: |
+            experiments/copilotkit/demo/playwright-report/
+            experiments/copilotkit/demo/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -57,3 +57,7 @@ Resolved dependencies: ai 6.0.345, @ai-sdk/anthropic 3.0.148. Legacy: 26/26 call
 Both arms failed smoke-07: the unknown invoice limit routed to support instead of sales. Both produced safe role/plan restrictions in the tested cases. The exact SDK error was not captured, so provider refusal overriding structured output is a hypothesis only; no cause is established. Anthropic documents this exception to structured-output guarantees: https://platform.claude.com/docs/en/build-with-claude/structured-outputs.
 
 **Decision:** retain the corrected direct model caller as the experimental baseline; do not promote the SDK replacement on this evidence. CopilotKit custom-agent integration does not depend on replacing model connectivity. Prioritize actual UI/runtime integration and product intelligence quality. If SDK comparison is revisited, use only the failed cases first, capture allowlisted error class and finish reason, separate model errors and skipped requests from correct refusals, and pin dependencies. No additional paid run is needed to proceed with the custom-agent integration. Neither smoke run establishes production readiness.
+
+## Actual package integration experiment
+
+See [demo](demo/README.md) for a loopback-only Vite app using actual CopilotKit runtime, HttpAgent and CopilotPopup. CI exercises the scripted model path in Chromium with no paid key. This is not a production widget or proof of model quality; real package/browser CI results are required before claiming compatibility.

@@ -1,0 +1,23 @@
+{
+  "name": "product-guide-copilotkit-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "agent": "node server.mjs",
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "vite build",
+    "e2e": "playwright test --config playwright.config.mjs"
+  },
+  "dependencies": {
+    "@copilotkit/react-core": "1.90.2",
+    "@copilotkit/runtime": "1.90.2",
+    "@ag-ui/client": "1.0.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "@playwright/test": "^1.56.0"
+  }
+}
