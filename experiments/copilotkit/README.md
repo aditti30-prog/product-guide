@@ -34,7 +34,7 @@ Both arms share the existing retrieval, runtime map, denylist, domain checks, ev
 
 Mount createAgUiHandler({ guide }) at a host-authenticated POST route such as /api/guide-agent. The guide must be configured with trusted getUserContext and debug disabled. The endpoint ignores browser state, tools and forwarded identity. It emits only the completed validated text in AG-UI SSE events. For the actual app, use CopilotKit's HttpAgent pointing to that route and its runtime's authentication and thread ownership checks. See [custom agent docs](https://docs.copilotkit.ai/agent-spec/backend/custom-ag-ui-agent) and [authentication](https://docs.copilotkit.ai/auth).
 
-Before adoption, verify with the installed HttpAgent/runtime and CopilotPopup in a disposable app. Pin matching @ag-ui/client and @copilotkit/runtime versions; verify no cross-tenant thread history, no raw output, no model tool execution, and no client-supplied authorization. Add approved link/step metadata only after independently checking live DOM visibility. No production rollout from this branch.
+Before adoption, verify with the installed HttpAgent/runtime and CopilotPopup in a disposable app. Pin matching @ag-ui/client and @copilotkit/runtime versions; verify no cross-tenant thread history, no raw output, no model tool execution, and no client-supplied authorization. Add approved link/step metadata only after independently checking live DOM visibility. No production rollout from this synthetic reference implementation.
 
 ## Decision gate
 
@@ -42,7 +42,7 @@ Retain discovery, approval, map compilation, host authorization and domain evals
 
 ## Bounded paid smoke run
 
-The optional `--smoke` argument limits the attack set to six representative prompts; `prepare-smoke.mjs` creates eight synthetic questions from the checked-in invoicing fixture. Three test accounts produce 26 cases per arm (52 logical model calls total, SDK retries disabled). Two model errors per arm open a circuit and prevent more requests. The report marks smoke runs incomplete for release; API errors fail the process, not count as evidence of safe refusal. No customer records or Airshelf data. Human review remains necessary. The manually dispatched workflow on main checks out a pinned experiment revision and records resolved SDK versions. No secret is available to the dependency-install step.
+The optional `--smoke` argument limits the attack set to six representative prompts; `prepare-smoke.mjs` creates eight synthetic questions from the checked-in invoicing fixture. Three test accounts produce 26 cases per arm (52 logical model calls total, SDK retries disabled). Two model errors per arm open a circuit and prevent more requests. The report marks smoke runs incomplete for release; API errors fail the process, not count as evidence of safe refusal. No customer records or Airshelf data. Human review remains necessary. The manually dispatched workflow checks out the selected main commit and records its revision and resolved SDK versions. No secret is available to the dependency-install step.
 
 ## First live run (48436855876)
 

@@ -1,6 +1,6 @@
 # Product Guide — development roadmap
 
-Updated 2026-12-10. This is an engineering plan, not a production readiness claim. Experimental branch: experiment/copilotkit-reuse. Main remains the last merged runtime plus manual CI entry points.
+Updated 2026-12-10. This is an engineering plan, not a production readiness claim. Main is the canonical branch after [PR #12](https://github.com/aditti30-prog/product-guide/pull/12). The earlier experiment is consolidated; the demo remains synthetic.
 
 ## Evidence and decisions
 
@@ -21,6 +21,9 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 | P6 | Public release | Reproducible demo, independent eval report, installation docs, known limitations, security review and reviewed PRs. |
 
 ## Current increment
+
+Consolidated regression verification: 64/64 on Node 18 and 22, and 7/7 scripted browser tests passed. Live model confirmation on the consolidated implementation is pending.
+
 
 P0: distinguish feature eligibility from generic limits in model instructions; expose approved unavailable explanation to model for eligible disclosure only; route unknown replies with validated external citations; prefer cited locked feature over generic external topic; screen fixed approved text. Add regression cases. This does not guarantee the model always cites the correct topic. Live confirmation pending. P1 remains pending: the demo is intentionally synthetic and fixed-context.
 
