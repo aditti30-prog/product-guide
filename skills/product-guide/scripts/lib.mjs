@@ -1,6 +1,6 @@
 // Shared logic for product-guide scripts. Node 18+, standard library only.
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, existsSync, realpathSync, statSync } from 'node:fs';
+import { join, relative, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 
 export const ENUMS = {
@@ -263,10 +263,37 @@ export function customerTexts(map, all = false) {
 }
 
 // A displayed fact counts only if its exact text is in the cited repository file (UI text, translations).
+function safeEvidenceFile(repoRoot, evidence) {
+  if (!repoRoot || typeof evidence !== 'string' || isAbsolute(evidence)) return null;
+  try {
+    const root = realpathSync(repoRoot);
+    const file = realpathSync(join(root, evidence));
+    const rel = relative(root, file);
+    if (!rel || isAbsolute(rel) || rel === '..' || rel.startsWith('../') || rel.startsWith('..\\')) return null;
+    if (rel.split(/[/\\]/).some(s => /^(?:\.env(?:\..*)?|\.git|secrets?|credentials?|node_modules)$/i.test(s))) return null;
+    if (!statSync(file).isFile()) return null;
+    return file;
+  } catch { return null; }
+}
+
 export function isProvenFact(fact, repoRoot) {
-  if (!repoRoot || typeof fact?.text !== 'string' || typeof fact?.evidence !== 'string') return false;
-  const file = join(repoRoot, fact.evidence);
-  return existsSync(file) && readFileSync(file, 'utf8').includes(fact.text);
+  if (typeof fact?.text !== 'string') return false;
+  const file = safeEvidenceFile(repoRoot, fact.evidence);
+  return !!file && readFileSync(file, 'utf8').includes(fact.text);
+}
+
+// Pin all reviewed setup artifacts and resolvable cited source files. Null marks missing
+// or unresolved evidence; independent evidence/coverage review is still required.
+export function approvalManifest(dir, map) {
+  const names = ['product-map.json', 'tests.json', 'test-report.md', 'decisions.md', 'denylist-extra.json', 'proposed-anchors.patch', 'guide-config.json'];
+  const artifacts = Object.fromEntries(names.map(name => [name, existsSync(join(dir, name)) ? sha256File(join(dir, name)) : null]));
+  const entries = [...arr(map.routes), ...arr(map.elements), ...arr(map.tasks), ...arr(map.knowledge), ...arr(map.outsideRepo)];
+  const cited = [...new Set(entries.flatMap(x => [...arr(x.evidence), ...arr(x.displayedFacts).map(f => f.evidence)]).filter(x => typeof x === 'string'))].sort();
+  const evidence = Object.fromEntries(cited.map(path => {
+    const file = safeEvidenceFile(repoRootOf(dir), path);
+    return [path, file ? sha256File(file) : null];
+  }));
+  return { artifacts, evidence };
 }
 
 // Returns every finding with status "block" or "allowed" (and the reason it was allowed).

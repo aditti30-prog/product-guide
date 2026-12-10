@@ -34,7 +34,8 @@ export function createGuide(options) {
     try {
       raw = await callModel({ system: SYSTEM_PROMPT, user: buildPrompt({ question, history, facts, screen: screenCtx, route }) });
     } catch (err) {
-      emit({ type: 'model_error' });
+      const httpStatus = /^model call failed: HTTP (\d{3})$/.exec(String(err?.message ?? ''))?.[1];
+      emit({ type: 'model_error', category: httpStatus ? `HTTP_${httpStatus}` : err?.name === 'TimeoutError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK' });
       raw = null;
     }
     const { response, trace } = validateReply(raw, { question, facts, map: runtimeMap, user, route, anchorsPresent, screen: screenCtx, deny: denylist, texts });
@@ -63,7 +64,7 @@ export function createGuide(options) {
       catch { emit({ type: 'context_error' }); }
     }
     return json(await answer({
-      question: body.question, history: body.history, route: context.route ?? body.route,
+      question: body.question, history: body.history, route: Object.hasOwn(context, 'route') ? context.route : body.route,
       anchorsPresent: context.anchorsPresent ?? body.anchorsPresent,
       screenContext: context.screenContext,
     }, normaliseUser({ ...verifiedUser, elementAvailability: context.elementAvailability ?? verifiedUser.elementAvailability })));

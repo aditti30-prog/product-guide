@@ -46,6 +46,8 @@ const guide = createGuide({
   runtimeMap, denylist: { ...denylist, shownFacts: [] },
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
   model: live ? liveModel : scripted,
+  // Synthetic-only diagnostic: no raw prompts, replies, keys or customer data.
+  onEvent: event => { if (live && event.type === 'model_error') console.log('guide model error:', event.category); if (live && ['answered','blocked'].includes(event.type)) console.log('guide result:', event.status, event.handoff ?? '-', (event.trace ?? []).map(t => t.startsWith('unsupported source') ? 'unsupported source' : t.startsWith('unknown screen source') ? 'unknown screen source' : t.startsWith('invalid reply shape') ? 'invalid reply shape' : t.startsWith('blocked') ? 'blocked' : ['unparseable model output','model said unknown','no sources','empty answer','invalid status'].includes(t) ? t : 'other').join(',')); },
 });
 const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', // Client visibility is checked immediately before highlighting; the fixed synthetic context cannot attest DOM visibility.
   }), projectGuidance: projectDemoGuidance });

@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execSync } from 'node:child_process';
-import { loadJson, loadJsonIfExists, validate, sha256File, printList, deriveDenylist, blockedScanMessages, repoRootOf } from './lib.mjs';
+import { loadJson, loadJsonIfExists, validate, sha256File, printList, deriveDenylist, blockedScanMessages, repoRootOf, approvalManifest } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -53,6 +53,7 @@ try {
 const record = {
   approved: true,
   mapSha256: sha256File(mapPath),
+  manifest: approvalManifest(resolve(dir), map),
   reviewer,
   approvedAt: new Date().toISOString(),
   repoRevision,
@@ -60,4 +61,4 @@ const record = {
   testsPassed: tests.cases.filter((c) => c.verdict === 'pass').length,
 };
 writeFileSync(join(dir, 'approval-record.json'), JSON.stringify(record, null, 2) + '\n');
-console.log(`Approved by ${reviewer}. Any change to product-map.json now needs fresh approval.`);
+console.log(`Approved by ${reviewer}. Changes to reviewed artifacts or resolved evidence now need fresh approval.`);

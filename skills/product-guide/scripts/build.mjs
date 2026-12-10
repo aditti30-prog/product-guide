@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
-  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, blockedScanMessages, printList, repoRootOf, isProvenFact,
+  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, blockedScanMessages, printList, repoRootOf, isProvenFact, approvalManifest,
 } from './lib.mjs';
 
 const dir = process.argv[2];
@@ -27,6 +27,7 @@ const approval = loadJsonIfExists(join(dir, 'approval-record.json'), null);
 const hash = sha256File(mapPath);
 if (!approval?.approved) fail('Not built', ['No approval record. The owner must approve first (approve.mjs).']);
 if (approval.mapSha256 !== hash) fail('Not built', ['product-map.json changed after approval. Get fresh approval.']);
+if (JSON.stringify(approval.manifest) !== JSON.stringify(approvalManifest(resolve(dir), map))) fail('Not built', ['Reviewed artifacts or cited evidence changed, or approval manifest is missing. Get fresh approval.']);
 
 const unacknowledged = (map.outsideRepo ?? []).filter((o) => o.acknowledged !== true).map((o) => o.id);
 if (unacknowledged.length) fail('Outside-repository items without a decision', unacknowledged);

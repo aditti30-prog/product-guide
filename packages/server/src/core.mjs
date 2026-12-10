@@ -24,7 +24,7 @@ function elementAccess(element, user) {
   if (!access.ok || element.requiresStateCheck !== true) return access;
   const state = Object.hasOwn(user.elementAvailability ?? {}, element.id)
     ? user.elementAvailability[element.id] : undefined;
-  return { ok: state === true, missing: state === false ? 'state' : 'state_unknown' };
+  return { ok: state === true, missing: state === true ? null : state === false ? 'state' : 'state_unknown' };
 }
 
 // ---------- screen context ----------
@@ -83,7 +83,7 @@ export function selectFacts(map, { question, route, user, history = [], limits =
     if (!mappedRoute) continue; // dangling entries fail closed
     const routeAccess = hasAccess(mappedRoute, user);
     const available = access.ok && routeAccess.ok;
-    const missing = !routeAccess.ok ? routeAccess.missing : access.missing;
+    const missing = !routeAccess.ok && (access.ok || access.missing?.startsWith('state')) ? routeAccess.missing : access.missing ?? routeAccess.missing;
     if (missing === 'state_unknown') continue; // unknown record state cannot authorize guidance
     if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
     const s = score(q, `${e.label} ${e.purpose}`) + (onRoute(e.route) ? 0.5 : 0);
@@ -412,6 +412,20 @@ function validateCore(raw, ctx) {
 
   let text = String(reply.answer ?? '').trim().slice(0, 800);
   if (!text) return fallback('empty answer');
+  // Exact action-label mentions in prose must not bypass structured step checks.
+  // This is a narrow deterministic check, not a semantic guarantee.
+  for (const e of arr(map.elements)) {
+    const page = findRoute(map, e.route);
+    const inaccessible = !page || !hasAccess(page, user).ok || !elementAccess(e, user).ok;
+    const absent = route && route.path === e.route && Array.isArray(anchorsPresent) && !anchorsPresent.includes(e.id);
+    if ((!inaccessible && !absent) || typeof e.label !== 'string' || !e.label.trim()) continue;
+    const label = e.label.trim().toLowerCase();
+    const lower = text.toLowerCase();
+    if (['click ', 'select ', 'tap ', 'press ', 'choose ', 'open '].some(verb =>
+      [verb + label, verb + 'the ' + label, verb + '"' + label, verb + "'" + label].some(phrase => lower.includes(phrase)))) {
+      return fallback('blocked unavailable element in prose', { blocked: true });
+    }
+  }
 
   // "Why/when" answers always end with the sales offer, added here rather than trusted to the model.
   let handoff = null;

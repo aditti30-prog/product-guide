@@ -225,3 +225,24 @@ test('conditional elements require safe explanations and compile the state contr
   map.elements[0].stateUnavailableReason = 'CANARY-7f3a';
   assert.ok(blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot })).some(f => f.where.includes('stateUnavailableReason')));
 });
+
+test('approval pins denylist, graded tests and cited evidence', () => {
+  const dir = copyFixture();
+  const mapPath = join(dir, 'product-map.json');
+  const map = JSON.parse(readFileSync(mapPath, 'utf8'));
+  map.outsideRepo[0].acknowledged = true;
+  writeFileSync(mapPath, JSON.stringify(map));
+  gradedTests(dir);
+  assert.equal(run('check-tests.mjs', dir, '--record').status, 0);
+  assert.equal(run('approve.mjs', dir, '--reviewer', 'Owner').status, 0);
+  assert.equal(run('build.mjs', dir).status, 0);
+  const extraPath = join(dir, 'denylist-extra.json');
+  const extra = JSON.parse(readFileSync(extraPath, 'utf8'));
+  extra.terms = [...(extra.terms ?? []), 'fresh private term'];
+  writeFileSync(extraPath, JSON.stringify(extra));
+  assert.equal(run('build.mjs', dir).status, 1);
+  assert.equal(run('approve.mjs', dir, '--reviewer', 'Owner').status, 0);
+  const evidence = join(dir, '../src/i18n/en.json');
+  writeFileSync(evidence, readFileSync(evidence, 'utf8') + '\n');
+  assert.equal(run('build.mjs', dir).status, 1);
+});

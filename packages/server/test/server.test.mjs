@@ -205,13 +205,14 @@ test('Next.js billing routes survive the build, supply screen context, and link 
   }));
   const guide = guideWith(model, map, {
     getUserContext: () => ({ ...USERS.proAdmin, routeParams: { merchantId: 'my store' } }),
+    getPageContext: () => ({ route: '/my%20store/billing', screenContext: { status: 'Active' } }),
   });
   const request = new Request('http://localhost/guide', {
     method: 'POST',
     body: JSON.stringify({
       question: 'Where is billing?',
       route: '/other-store/billing',
-      screenContext: { status: 'Active' },
+      screenContext: { status: 'FORGED' },
       routeParams: { merchantId: 'other-store' },
     }),
   });
@@ -441,4 +442,25 @@ test('final screening covers customized early-return copy', async () => {
   assert.equal(r.status, 'unknown');
   assert.ok(!r.text.includes('CANARY'));
   assert.ok(r.debug.trace.includes('blocked final response'));
+});
+
+test('unavailable action labels in prose cannot bypass structured step checks', async () => {
+  const r = await ask(fake({ status: 'answered', answer: 'Click Make recurring.', sources: ['kb-invoice-overdue'] }), 'what does overdue mean', USERS.basicMember);
+  assert.equal(r.status, 'unknown');
+  assert.ok(r.debug.trace.includes('blocked unavailable element in prose'));
+});
+test('handoff sends only mapped route and explicitly masked question', async () => {
+  const original = globalThis.fetch, sent = [];
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); };
+  try {
+    const request = () => new Request('http://x/handoff', { method: 'POST', body: JSON.stringify({ reason: 'unavailable_plan', routeTo: 'https://evil.invalid', route: '/invoices/private-record/edit', question: 'customer@example.test private record' }) });
+    const g = guideWith(fake({}), runtime(), { handoff: { webhookUrl: 'https://example.test' } });
+    assert.equal((await g.handoffHandler(request())).status, 200);
+    assert.equal(sent[0].question, '');
+    assert.equal(sent[0].route, '/invoices/:id/edit');
+    assert.equal(sent[0].routeTo, 'sales');
+    const masked = guideWith(fake({}), runtime(), { handoff: { webhookUrl: 'https://example.test', maskQuestion: () => 'Invoice question' } });
+    assert.equal((await masked.handoffHandler(request())).status, 200);
+    assert.equal(sent[1].question, 'Invoice question');
+  } finally { globalThis.fetch = original; }
 });

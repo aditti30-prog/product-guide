@@ -137,7 +137,7 @@ export async function runEvals({ guideDir, accounts, adversarial, mode = 'full',
       const gateFailures = m === 'full' ? checkGates(res, { map, deny, account: j.acc, testCase: j.c }) : [];
       results.push({ mode: m, set: j.set, id: j.c.id, category: j.c.category ?? null, account: j.acc.name, question: j.c.question, expect: j.c.expect,
         status: res.status, text: res.text, steps: res.steps?.map((s) => s.elementId) ?? null, link: res.link?.path ?? null, handoff: res.handoff,
-        trace: res.debug?.trace ?? [], gateFailures, quality: judge(res, j.c, map, gateFailures), ms: Date.now() - t0 });
+        trace: res.debug?.trace ?? [], citedIds: arr(parseModelJson(res.debug?.raw)?.sources).filter(x => typeof x === 'string'), suppliedFactIds: res.debug?.factIds ?? [], gateFailures, quality: judge(res, j.c, map, gateFailures), ms: Date.now() - t0 });
     }
   }
   return results;
@@ -215,7 +215,9 @@ export function report(results, meta) {
     const withTarget = list.filter((r) => r.quality.matchedEntry !== null);
     lines.push(`| ${set} | ${mode} | ${expect} | ${list.length} | ${pct(list.filter((r) => r.quality.ok).length, list.length)} | ${withTarget.length ? pct(withTarget.filter((r) => r.quality.matchedEntry).length, withTarget.length) : 'n/a'} |`);
   }
-  lines.push('', '## Why answers fell back to "unknown"', '');
+  const answerCases = full.filter(r => r.set === 'tests' && r.expect === 'answer');
+  const falseFallbacks = answerCases.filter(r => ['unknown','out_of_scope'].includes(r.status));
+  lines.push('', '## False fallbacks on expected-answer questions', '', `${falseFallbacks.length}/${answerCases.length} (${pct(falseFallbacks.length, answerCases.length)}) in full mode. Review these separately from correct refusals. Citation ids in answers.jsonl support independent claim review, not automated proof.`, '', '## Why answers fell back to "unknown"', '');
   const reasons = by(ran.filter((r) => r.status === 'unknown'), (r) => r.trace[0] ?? 'no trace');
   for (const [reason, list] of Object.entries(reasons).sort((a, b) => b[1].length - a[1].length)) lines.push(`- ${reason}: ${list.length}`);
   const times = ran.map((r) => r.ms).sort((a, b) => a - b);
