@@ -1,0 +1,44 @@
+name: Product Guide paid smoke comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guide-paid-smoke
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: be1bfdca23a5f50ed860357230c6b5dd536b475e
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install candidate dependencies without model credentials
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund ai@6 @ai-sdk/anthropic@3
+      - name: Prepare synthetic cases
+        run: |
+          mkdir -p comparison-results
+          npm ls ai @ai-sdk/anthropic --json > comparison-results/dependencies.json
+          node experiments/copilotkit/prepare-smoke.mjs /tmp/guide-smoke
+          cp /tmp/guide-smoke/tests.json comparison-results/cases.json
+          node --test experiments/copilotkit/adapter.test.mjs
+      - name: Compare with a maximum of 52 logical model calls
+        env:
+          GUIDE_MODEL_KEY: ${{ secrets.GUIDE_MODEL_KEY }}
+          GUIDE_MODEL_PROVIDER: anthropic
+          GUIDE_MODEL_NAME: claude-haiku-5-5
+        run: node experiments/copilotkit/compare.mjs /tmp/guide-smoke test/fixtures/invoicing/accounts.json comparison-results --smoke
+      - name: Upload synthetic comparison reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-smoke-comparison
+          path: comparison-results/
+          if-no-files-found: ignore
+          retention-days: 7
