@@ -20,3 +20,7 @@ References: https://docs.copilotkit.ai/backend/copilot-runtime and https://docs.
 ## Guidance increment
 
 The optional AG-UI CUSTOM event carries host-allowlisted guidance metadata only, after validated text. Browser code checks actual visibility, unique target, enabled state and hit testing at user click. A fixed public mapping is used for this synthetic demo, not a general dynamic product map adapter. Navigation accepts only known same-origin routes and the server supplies the record ID. No tool calls or automatic navigation. The demo retains fixed server page context, so cross-page context and multi-step state are still pending. A simple outline avoids an extra overlay dependency for this single-step use case. Browser tests cover the first highlight, disabled anchor and approved link.
+
+## Live browser smoke
+
+Run `npx playwright test --config live.config.mjs` with the dedicated test secret available in the shell. Exactly two synthetic UI questions, no retries, no browser trace, no real data. The agent uses the direct Anthropic caller and Sonnet 5.5. The Vite process unsets the key. These checks test observable FAQ and plan restriction behaviour, not comprehensive semantic correctness or production readiness.
