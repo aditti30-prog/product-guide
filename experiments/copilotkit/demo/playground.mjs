@@ -29,14 +29,12 @@ export function loadApprovedGuide(dir) {
 export function validateScenarios(map, scenarios) {
   requireValid(Array.isArray(scenarios) && scenarios.length > 0 && scenarios.length <= 200, 'Provide 1–200 synthetic scenarios in a JSON array.');
   const ids = new Set(), result = [];
-  const roles = new Set([...map.routes, ...map.elements].flatMap(x => list(x.requiresRole)));
-  const entitlements = new Set([...map.routes, ...map.elements].flatMap(x => list(x.requiresEntitlement)));
   for (const [i, s] of scenarios.entries()) {
     const fail = (ok, msg) => requireValid(ok, 'Scenario ' + (i + 1) + ': ' + msg);
     fail(record(s) && validText(s.id, 80) && /^[a-zA-Z0-9_-]+$/.test(s.id) && !ids.has(s.id), 'unique simple id required');
     ids.add(s.id);
     fail(validText(s.label) && record(s.user) && validText(s.user.role) && validText(s.user.plan), 'label and explicit role/plan required');
-    fail(Array.isArray(s.user.entitlements) && s.user.entitlements.every(e => validText(e) && entitlements.has(e)), 'entitlements must be declared map keys');
+    fail(Array.isArray(s.user.entitlements) && s.user.entitlements.every(e => validText(e)), 'entitlements must be an explicit list of keys');
     // Unrestricted/customer roles may never occur in a requiresRole list; explicit local fixtures are allowed.
     const user = { role: s.user.role, plan: s.user.plan, entitlements: [...new Set(s.user.entitlements)], routeParams: {}, elementAvailability: {} };
     const input = {};
@@ -45,7 +43,7 @@ export function validateScenarios(map, scenarios) {
     fail(s.route == null || (page && hasAccess(page, user).ok), 'route must exist and be accessible to the simulated account');
     const params = s.routeParams ?? {};
     fail(record(params) && Object.values(params).every(v => validText(v) || (Array.isArray(v) && v.every(x => validText(x)))), 'invalid synthetic route parameters');
-    user.routeParams = params;
+    user.routeParams = Object.fromEntries(Object.entries(params));
     if (page) {
       const path = resolveRoute(page.path, params);
       fail(path && path.startsWith('/') && !path.startsWith('//') && findRoute(map, path) === page, 'route parameters do not resolve to the selected page');
@@ -109,7 +107,7 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
     } },
     inspection: result => {
       const supplied = list(result.debug?.factIds);
-      const cited = list(parseModelJson(result.debug?.raw)?.sources);
+      const cited = list(parseModelJson(result.debug?.raw)?.sources).filter(id => typeof id === 'string');
       return {
         status: result.status, handoff: result.handoff ?? null,
         steps: list(result.steps).map(s => ({ label: s.label, route: s.route })),

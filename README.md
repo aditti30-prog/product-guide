@@ -55,6 +55,10 @@ node scripts/build.mjs <repo>/product-guide
 
 - [CopilotKit reference demo](docs/integration.md#synthetic-copilotkit-reference-demo): synthetic read-only chat, highlighting and navigation; not production authentication or dynamic host context.
 
+## Test your own product without deployment
+
+Use the [local playground](docs/playground.md) with an approved map and synthetic account/screen scenarios. Ask questions in CopilotKit and inspect the validated answers before any dashboard integration. No application edits or deployment.
+
 ## Run the synthetic demo
 
 Node 22+; from the repository root:

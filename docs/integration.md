@@ -99,6 +99,10 @@ The compiler scopes proven displayed-fact exceptions to their reviewed source. T
 `debug: true` adds the trace and raw model output to responses for evals. Never enable it in production.
 
 
+## Standalone local testing
+
+See [local playground](playground.md) to test a private approved map without installing the widget in your dashboard.
+
 ## Synthetic CopilotKit reference demo
 
 This loopback-only single-user synthetic app uses the actual CopilotKit v2 React popup, runtime and AG-UI HttpAgent. It keeps the existing Product Guide server and direct Anthropic connector. The default model is scripted, deliberately exercising both valid and invalid responses; no paid key is required by CI.
