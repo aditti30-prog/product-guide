@@ -29,6 +29,10 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 | P5 | Independent SaaS validation | Unfamiliar public OSS application with seeded accounts; compare discovery, accuracy, permissions, usefulness and integration effort against an unassisted baseline. No private code without authorization. |
 | P6 | Public release | Reproducible demo, independent eval report, installation docs, known limitations, security review and reviewed PRs. |
 
+## Local QA playground
+
+A standalone CopilotKit test harness reuses the canonical approval compiler and runtime with explicit synthetic account, page and record-state scenarios. It is not a replacement for an integrated host validation. See [instructions](playground.md).
+
 ## Current increment
 
 Documentation consolidated after the architecture review: one root README, canonical specification, roadmap, historical log, integration and evaluations guides. Sales offers for why/when remain unchanged pending an explicit product decision. Editable knowledge authoring is deferred until pilot feedback warrants it.

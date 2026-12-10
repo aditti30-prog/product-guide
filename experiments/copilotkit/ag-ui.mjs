@@ -12,7 +12,7 @@ const statuses = new Set(['answered', 'unavailable', 'unknown', 'out_of_scope'])
  * Production hosts must authorize thread ownership before reading or running an agent thread.
  * Optional projectGuidance must be a host-owned allowlist projector. No tool execution or raw output.
  */
-export function createAgUiHandler({ guide, getGuideContext = async () => ({}), authorizeThread, projectGuidance = () => null }) {
+export function createAgUiHandler({ guide, getGuideContext = async () => ({}), authorizeThread, projectGuidance = () => null, projectInspection }) {
   if (typeof guide?.handler !== 'function') throw new TypeError('guide.handler required');
   return async (request) => {
     if (request.method !== 'POST') return json('POST only', 405);
@@ -31,7 +31,7 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
     let result;
     try {
       const hint = typeof input.state?.productGuideRoute === 'string' && input.state.productGuideRoute.length <= 500 ? input.state.productGuideRoute : null;
-      const ctx = await getGuideContext(request, hint);
+      const ctx = await getGuideContext(request, hint, input.threadId);
       // Preserve the actual authenticated request headers, not identity in the AG-UI body.
       const headers = new Headers(request.headers);
       headers.delete('content-length');
@@ -50,6 +50,9 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
     if (result.status === 'answered') {
       try { guidance = await projectGuidance({ steps: result.steps, link: result.link, text: result.text }); } catch {}
     }
+    let inspection = null;
+    // Explicit local developer projector only. Never emit raw debug by default.
+    if (projectInspection) { try { inspection = await projectInspection(result); } catch {} }
     const { threadId, runId } = input;
     const messageId = randomUUID();
     const events = [
@@ -58,6 +61,7 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
       { type: 'TEXT_MESSAGE_CONTENT', messageId, delta: result.text },
       { type: 'TEXT_MESSAGE_END', messageId },
       ...(guidance ? [{ type: 'CUSTOM', name: 'product-guide.guidance', value: guidance }] : []),
+      ...(inspection ? [{ type: 'CUSTOM', name: 'product-guide.inspection', value: inspection }] : []),
       { type: 'RUN_FINISHED', threadId, runId },
     ];
     return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''), {

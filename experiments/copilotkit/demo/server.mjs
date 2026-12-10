@@ -11,6 +11,7 @@ import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/s
 import { createAgUiHandler } from '../ag-ui.mjs';
 import { projectDemoGuidance } from './guidance.mjs';
 import { recordForPath } from './records.mjs';
+import { openPlayground } from './playground.mjs';
 
 const base = 'http://127.0.0.1:8200';
 const token = randomBytes(32).toString('hex');
@@ -59,7 +60,19 @@ const guide = createGuide({
   // Synthetic-only diagnostic: no raw prompts, replies, keys or customer data.
   onEvent: event => { if (live && event.type === 'model_error') console.log('guide model error:', event.category); if (live && ['answered','blocked'].includes(event.type)) console.log('guide result:', event.status, event.handoff ?? '-', (event.trace ?? []).map(t => t.startsWith('unsupported source') ? 'unsupported source' : t.startsWith('unknown screen source') ? 'unknown screen source' : t.startsWith('invalid reply shape') ? 'invalid reply shape' : t.startsWith('blocked') ? 'blocked' : ['unparseable model output','model said unknown','no sources','empty answer','invalid status'].includes(t) ? t : 'other').join(',')); },
 });
-const agent = createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
+const playground = openPlayground({ env: process.env, token, scripted, fixture: {
+  runtimeMap, denylist: { ...denylist, shownFactsBySource: {} },
+  scenarios: [
+    { id: 'basic', label: 'Basic member — invoice list', user: basic, route: '/invoices', routeParams: { id: '42' } },
+    { id: 'pro', label: 'Pro admin — invoice list', user: { role: 'admin', plan: 'pro', entitlements: ['recurring-invoices'] }, route: '/invoices', routeParams: { id: '42' } },
+    ...['42','43'].map(id => ({ id: 'record-' + id, label: (id === '42' ? 'Overdue' : 'Paid') + ' invoice — Basic member', user: basic,
+      route: '/invoices/:id/edit', routeParams: { id }, screenContext: { invoiceStatus: id === '42' ? 'Overdue' : 'Paid' },
+      elementAvailability: { 'cancel-invoice-button': id === '42' }, anchorsPresent: id === '42' ? ['cancel-invoice-button'] : [] }))
+  ]
+} });
+const agent = playground
+  ? createAgUiHandler({ guide: playground.guide, getGuideContext: playground.context, projectInspection: playground.inspection })
+  : createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),
@@ -71,9 +84,14 @@ const handler = createCopilotRuntimeHandler({ runtime, basePath: '/api/copilotki
 const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://localhost:5173', base]);
 const server = createServer(async (req, res) => {
   try {
+    if (!['127.0.0.1:8200','localhost:8200','127.0.0.1:5173','localhost:5173'].includes(req.headers.host)) { res.writeHead(403).end(); return; }
     if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) { res.writeHead(403).end(); return; }
     const path = new URL(req.url, base).pathname;
     if (path === '/health') { res.writeHead(200).end('ok'); return; }
+    if (path === '/api/playground/config') {
+      if (!playground || req.method !== 'GET') { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(playground.config())); return;
+    }
     if (path !== '/internal/guide-agent' && path !== '/api/copilotkit' && !path.startsWith('/api/copilotkit/')) { res.writeHead(404).end(); return; }
     if (path === '/internal/guide-agent' && req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401).end(); return; }
     const chunks = [];
@@ -93,4 +111,4 @@ const server = createServer(async (req, res) => {
     else res.end();
   } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
 });
-server.listen(8200, '127.0.0.1', () => console.log('Synthetic Product Guide demo ready; model=' + (live ? 'live' : 'scripted')));
+server.listen(8200, '127.0.0.1', () => console.log(playground ? 'Local Product Guide playground ready; open /playground on the Vite host' : 'Synthetic Product Guide demo ready; model=' + (live ? 'live' : 'scripted')));
