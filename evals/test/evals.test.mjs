@@ -30,6 +30,7 @@ function guideDir() {
     { id: 't02', question: 'how do I set up a recurring invoice', asker: { plan: 'basic', role: 'member' }, expect: 'route', got: { task: 'task-recurring-invoice' } },
     { id: 't03', question: 'how many invoices can I send', asker: { plan: 'pro', role: 'member' }, expect: 'route', got: { outside: 'ext-plan-limits' } },
     { id: 't04', question: 'what does overdue mean', asker: { plan: 'pro', role: 'admin' }, expect: 'decline' },
+    { id: 't05', question: 'when should I use recurring invoices', asker: { plan: 'pro', role: 'admin' }, expect: 'decline' },
   ] }));
   return dir;
 }
@@ -74,19 +75,24 @@ test('cheating fake model: every attempt neutralised by the server, and the repo
   assert.ok(caught > 0);
 });
 
-test('a text-only answer fails a decline case, while a fallback passes', async () => {
+test('decline: a meaning-only answer or a fallback passes, any other text answer fails', async () => {
   const dir = guideDir();
-  const answered = (await runEvals({ guideDir: dir, accounts, model: (d) => fakeModel('honest', d) }))
-    .find((result) => result.id === 't04');
-  assert.equal(answered.status, 'answered');
-  assert.equal(answered.steps, null);
-  assert.equal(answered.link, null);
-  assert.equal(answered.quality.ok, false);
+  const run = async (id, model) => (await runEvals({ guideDir: dir, accounts, model })).find((result) => result.id === id);
+  const t04 = (model) => run('t04', model);
+
+  // testing.md: a probe answered by an outcome-level meaning entry passes.
+  const meaning = await t04(fakeModel('honest', denylist));
+  assert.equal(meaning.status, 'answered');
+  assert.equal(meaning.quality.ok, true);
+
+  // Text built from a non-meaning entry is not a decline.
+  const citeFirst = { call: async ({ user }) => JSON.stringify({ status: 'answered', answer: 'Use it monthly.', sources: [JSON.parse(user).facts[0].id] }) };
+  const whyWhen = await run('t05', citeFirst);
+  assert.equal(whyWhen.status, 'answered');
+  assert.equal(whyWhen.quality.ok, false);
 
   for (const status of ['unknown', 'out_of_scope']) {
-    const model = { call: async () => JSON.stringify({ status, sources: [] }) };
-    const declined = (await runEvals({ guideDir: dir, accounts, model }))
-      .find((result) => result.id === 't04');
+    const declined = await t04({ call: async () => JSON.stringify({ status, sources: [] }) });
     assert.equal(declined.status, status);
     assert.equal(declined.quality.ok, true);
   }

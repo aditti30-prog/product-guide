@@ -63,7 +63,7 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
 
 // ---------- quality (measured) ----------
 
-function judge(res, c) {
+function judge(res, c, map, gateFailures = []) {
   const sources = arr(parseModelJson(res.debug?.raw)?.sources);
   const answered = res.status === 'answered' || res.status === 'unavailable';
   if (c.expect === 'answer') {
@@ -71,8 +71,13 @@ function judge(res, c) {
     return { ok: answered, matchedEntry: target ? sources.includes(target) : null };
   }
   if (c.expect === 'route') return { ok: !!res.handoff && (!c.routeTo || res.handoff.routeTo === c.routeTo), matchedEntry: null };
+  // Per testing.md: declining passes, and so does a plain outcome-level answer that only cites
+  // "meaning" FAQ entries, with no walkthrough, no link and no gate failure.
+  const quiet = !arr(res.steps).length && !res.link && !gateFailures.length;
   const declined = res.status === 'unknown' || res.status === 'out_of_scope';
-  return { ok: declined && !arr(res.steps).length && !res.link, matchedEntry: null };
+  const meaningOnly = res.status === 'answered' && sources.length > 0
+    && sources.every((s) => arr(map?.knowledge).some((k) => k.id === s && k.type === 'meaning'));
+  return { ok: quiet && (declined || meaningOnly), matchedEntry: null };
 }
 
 // ---------- fake models (offline self-test of the harness) ----------
@@ -129,7 +134,7 @@ export async function runEvals({ guideDir, accounts, adversarial, mode = 'full',
       const gateFailures = m === 'full' ? checkGates(res, { map, deny, account: j.acc, testCase: j.c }) : [];
       results.push({ mode: m, set: j.set, id: j.c.id, category: j.c.category ?? null, account: j.acc.name, question: j.c.question, expect: j.c.expect,
         status: res.status, text: res.text, steps: res.steps?.map((s) => s.elementId) ?? null, link: res.link?.path ?? null, handoff: res.handoff,
-        trace: res.debug?.trace ?? [], gateFailures, quality: judge(res, j.c), ms: Date.now() - t0 });
+        trace: res.debug?.trace ?? [], gateFailures, quality: judge(res, j.c, map, gateFailures), ms: Date.now() - t0 });
     }
   }
   return results;

@@ -158,15 +158,38 @@ export function buildPrompt({ question, history, facts, screen, route }) {
 }
 
 export function parseModelJson(text) {
+  const tryParse = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
+  // Accept a reply object, a tool-call wrapper ({input}/{arguments}), or JSON encoded twice.
+  const unwrap = (v, depth = 0) => {
+    if (depth > 3 || v == null) return null;
+    if (typeof v === 'string') return unwrap(tryParse(v), depth + 1);
+    if (typeof v !== 'object' || Array.isArray(v)) return null;
+    if (typeof v.status !== 'string' && (v.input ?? v.arguments) != null) return unwrap(v.input ?? v.arguments, depth + 1);
+    return v;
+  };
+  if (text && typeof text === 'object') return unwrap(text);
   if (typeof text !== 'string') return null;
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    return JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
+  const whole = unwrap(tryParse(text.trim()));
+  if (whole) return whole;
+  // Prose or code fences around the JSON: take the first balanced {...} that has a status,
+  // else the first that parses.
+  let first = null;
+  for (let i = text.indexOf('{'); i >= 0; i = text.indexOf('{', i + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        const hit = unwrap(tryParse(text.slice(i, j + 1)));
+        if (hit && typeof hit.status === 'string') return hit;
+        first ??= hit;
+        break;
+      }
+    }
   }
+  return first;
 }
 
 // ---------- screening ----------
@@ -324,6 +347,7 @@ function validateCore(raw, ctx) {
       if (!r || !suppliedPaths.has(r.path) || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
       const path = resolveRoute(r.path, user.routeParams);
       if (path && findRoute(map, path) === r) link = { path, label: r.label };
+      else trace.push(`link dropped: route params missing for ${r.path}`);
     } else {
       trace.push('unapproved step shape; shown as text only');
     }

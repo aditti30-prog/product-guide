@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGuide } from '../src/index.mjs';
-import { scanText as serverScan } from '../src/core.mjs';
+import { scanText as serverScan, parseModelJson } from '../src/core.mjs';
+import { makeModelCaller } from '../src/model.mjs';
 import { buildRuntimeMap, deriveDenylist, scanText as skillScan } from '../../../skills/product-guide/scripts/lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -276,4 +277,67 @@ test('a model cannot link to an unrelated mapped page it was not supplied', asyn
   const r = await ask(fake({ status: 'answered', answer: 'Go there.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/unrelated' } }), 'what does overdue mean', USERS.proAdmin, {}, map);
   assert.equal(r.status, 'unknown');
   assert.equal(r.link, null);
+});
+
+test('a task whose step element is missing from the map fails closed instead of crashing', async () => {
+  const map = runtime();
+  map.elements = map.elements.filter((e) => e.id !== 'recurring-invoice-toggle');
+  const m = fake({ status: 'answered', answer: 'Follow these steps.', sources: ['task-recurring-invoice'], steps: { type: 'task', id: 'task-recurring-invoice' } });
+  const r = await ask(m, 'set up a recurring schedule', USERS.proAdmin, { route: '/settings' }, map);
+  assert.equal(r.status, 'unknown');
+  assert.equal(r.steps, null);
+});
+
+test('a page link dropped for missing route params is traced', async () => {
+  const path = '/[merchantId]/billing';
+  const map = buildRuntimeMap({
+    routes: [{ path, label: 'Billing', visibility: 'customer' }],
+    knowledge: [{ id: 'billing', visibility: 'customer', questions: ['Where is billing?'], answer: 'Open Billing.', routes: [path] }],
+  }, 'test');
+  const m = fake({ status: 'answered', answer: 'Open Billing.', sources: ['billing'], steps: { type: 'route', path } });
+  const r = await ask(m, 'Where is billing?', USERS.proAdmin, {}, map);
+  assert.equal(r.link, null);
+  assert.ok(r.debug.trace.includes(`link dropped: route params missing for ${path}`));
+});
+
+test('model output parser tolerates fences, prose, tool wrappers and double encoding', () => {
+  const reply = { status: 'answered', answer: 'Hi {there}', sources: [], steps: null };
+  const json = JSON.stringify(reply);
+  for (const raw of [
+    json,
+    '```json\n' + json + '\n```',
+    `Sure! Here it is: ${json} Hope that helps {ok}`,
+    `{"note":"draft"} ${json}`,
+    JSON.stringify(json),
+    JSON.stringify({ input: reply }),
+    JSON.stringify({ arguments: json }),
+  ]) assert.deepEqual(parseModelJson(raw), reply, raw);
+  assert.equal(parseModelJson('no json here'), null);
+  assert.equal(parseModelJson('{broken'), null);
+});
+
+test('model callers request a forced reply tool and send no sampling parameters', async () => {
+  const realFetch = globalThis.fetch;
+  const bodies = [];
+  const reply = { status: 'answered', answer: 'Hi', sources: [], steps: null };
+  globalThis.fetch = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    const data = String(url).includes('/v1/messages')
+      ? { content: [{ type: 'tool_use', name: 'reply', input: reply }] }
+      : { choices: [{ message: { content: null, tool_calls: [{ function: { name: 'reply', arguments: JSON.stringify(reply) } }] } }] };
+    return new Response(JSON.stringify(data));
+  };
+  try {
+    for (const provider of ['anthropic', 'openai']) {
+      const out = await makeModelCaller({ provider, name: 'm', apiKey: 'k' })({ system: 's', user: 'u' });
+      assert.deepEqual(JSON.parse(out), reply);
+    }
+    assert.equal(bodies[0].tool_choice.name, 'reply');
+    assert.equal(bodies[1].tool_choice.function.name, 'reply');
+    for (const b of bodies) for (const k of ['temperature', 'top_p', 'top_k']) assert.ok(!(k in b), k);
+    await makeModelCaller({ provider: 'openai', name: 'm', structuredOutput: false })({ system: 's', user: 'u' });
+    assert.ok(!('tools' in bodies[2]));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
