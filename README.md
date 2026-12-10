@@ -6,7 +6,7 @@ The longer-term goal is a read-only, in-app guide that helps customers find the 
 
 ![Product Guide concept demo: a customer asks how to set up a recurring invoice, and the guide answers in the page and highlights the real buttons step by step](docs/media/product-guide-demo.gif)
 
-*Concept video (23 s, [MP4 with sound](docs/media/product-guide-demo.mp4)). The in-app chat and button highlights show the planned browser widget; today the repository ships the setup skill, the server handler and the eval harness.*
+*Concept video (23 s, [MP4 with sound](docs/media/product-guide-demo.mp4)). The in-app chat and button highlights show the planned full browser experience; the repository includes a synthetic CopilotKit integration demo as well as the setup skill, server handler and eval harness.*
 
 > **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](packages/server/README.md) and [eval harness](evals/README.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
 
@@ -52,6 +52,8 @@ node scripts/build.mjs <repo>/product-guide
 
 - [`packages/server`](packages/server/README.md): one handler for your backend. Picks approved facts, makes one model call (Anthropic or any OpenAI-compatible endpoint), and checks the reply with rules before the customer sees it.
 - [`evals`](evals/README.md): runs your graded questions and 52 generic attack prompts through the server as each test account; reports deterministic gate checks separately from overall release readiness.
+
+- [CopilotKit reference demo](experiments/copilotkit/demo/README.md): synthetic read-only chat, highlighting and navigation; not production authentication or dynamic host context.
 
 ## Develop
 

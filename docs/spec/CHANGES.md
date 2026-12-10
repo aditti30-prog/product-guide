@@ -251,3 +251,8 @@ First build of the skill (setup side only; no widget or server yet).
 ### Still open
 
 See §13: repository name, shared schema vs converter, hand-off scope, default local model, quality thresholds.
+
+
+## Consolidation — 2026-12-10
+
+Reconcile the CopilotKit experiment with main: preserve main's structured model replies, strict parsing, eval coverage gates, external pilot docs and demo media. Bring across the locked demo dependencies, approved guidance projection, cited-unknown routing, final screening and shared transport/approval scan refactors. Paid workflows remain manual and test the selected main revision. Browser and live release verification remain separate.

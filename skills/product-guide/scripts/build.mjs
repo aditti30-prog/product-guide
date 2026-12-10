@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
-  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, scanMap, printList, repoRootOf, isProvenFact,
+  loadJson, loadJsonIfExists, validate, sha256File, deriveDenylist, buildRuntimeMap, blockedScanMessages, printList, repoRootOf, isProvenFact,
 } from './lib.mjs';
 
 const dir = process.argv[2];
@@ -36,9 +36,7 @@ const runtime = buildRuntimeMap(map, hash);
 
 // Final check on all customer-facing text (the runtime map is built from exactly these entries).
 const repoRoot = repoRootOf(resolve(dir));
-const blocks = scanMap(map, deny, { repoRoot })
-  .filter((f) => f.status === 'block')
-  .map((f) => `${f.where}: ${f.kind} "${f.match}"`);
+const blocks = blockedScanMessages(map, deny, repoRoot);
 if (blocks.length) fail('Customer text contains blocked content', blocks);
 
 // Proven on-screen wording the runtime screen must also let through.
