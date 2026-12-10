@@ -4,6 +4,19 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Review fixes — 2026-12-10
+
+**Input:** review of main at 9414060 (six findings).
+
+1. Task-step crash: folded in the reliability increment above (tasks fail closed when a step is missing or locked); added a regression test for a step element absent from the map.
+2. Key-bearing workflows: experiment dependencies are now locked (package-lock.json for the SDK comparison and the CopilotKit demo, on `experiment/copilotkit-reuse` d255fbe). Both paid workflows pin that commit and install with `npm ci`. The live browser smoke no longer runs on push; it is manual only.
+3. Decline scoring matches testing.md: a fallback, or an answer citing only meaning FAQ entries, passes; any other text answer, steps, a link or a gate failure fails.
+4. A page link dropped because route parameters are missing now leaves a trace line.
+5. Model output: both callers force a `reply` tool call (`structuredOutput: false` turns this off for endpoints without tool calling). No temperature is sent, since Claude Haiku 5.5 rejects non-default sampling. `parseModelJson` tolerates code fences, prose, tool wrappers and double-encoded JSON.
+6. The reliability branch is merged through this branch, including its CI workflow (Node 18 and 22).
+
+---
+
 ## Reliability increment — 2026-12-09
 
 **Input:** latest main review (7c77b19), ChatGPT/Gemini consolidated roadmap.

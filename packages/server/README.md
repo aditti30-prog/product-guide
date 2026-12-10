@@ -25,6 +25,7 @@ export const guide = createGuide({
     name: process.env.GUIDE_MODEL_NAME,
     apiKey: process.env.GUIDE_MODEL_KEY,
     baseURL: process.env.GUIDE_MODEL_URL, // optional
+    // structuredOutput: false,          // only for endpoints without tool calling
   },
   handoff: { webhookUrl: process.env.GUIDE_HANDOFF_URL },
   onEvent: (e) => log('guide', e),        // never contains screen values
