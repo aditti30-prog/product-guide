@@ -14,6 +14,8 @@ export interface ModelOptions {
   apiKey?: string;
   name?: string;
   timeoutMs?: number;
+  /** Ask for the reply as a forced tool call (default true). Set false only for endpoints without tool calling. */
+  structuredOutput?: boolean;
   /** Custom caller; returns the model's raw text. */
   call?: (input: { system: string; user: string }) => Promise<string>;
 }

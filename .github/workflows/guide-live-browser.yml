@@ -22,6 +22,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Record compared revisions
+        run: |
+          printf 'workflow: %s\ncandidate (checked out): %s\n' "${{ github.sha }}" "$(git rev-parse HEAD)" > revisions.txt
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -34,6 +37,8 @@ jobs:
         if: always()
         with:
           name: live-sonnet-browser
-          path: experiments/copilotkit/demo/test-results/
+          path: |
+            experiments/copilotkit/demo/test-results/
+            experiments/copilotkit/demo/revisions.txt
           if-no-files-found: ignore
           retention-days: 7

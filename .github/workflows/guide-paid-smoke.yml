@@ -25,6 +25,7 @@ jobs:
       - name: Prepare synthetic cases
         run: |
           mkdir -p comparison-results
+          printf 'workflow: %s\ncandidate (checked out): %s\n' "${{ github.sha }}" "$(git rev-parse HEAD)" > comparison-results/revisions.txt
           (cd experiments/copilotkit && npm ls ai @ai-sdk/anthropic --json) > comparison-results/dependencies.json
           node experiments/copilotkit/prepare-smoke.mjs /tmp/guide-smoke
           cp /tmp/guide-smoke/tests.json comparison-results/cases.json

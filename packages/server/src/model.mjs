@@ -58,7 +58,7 @@ export function makeModelCaller(model) {
       if (!res.ok) throw new Error(`model call failed: HTTP ${res.status}`);
       const content = (await res.json()).content ?? [];
       const call = content.find((c) => c.type === 'tool_use');
-      if (call) return JSON.stringify(call.input);
+      if (call) return call.name === REPLY_TOOL.name ? JSON.stringify(call.input) : '';
       return content.filter((c) => c.type === 'text').map((c) => c.text).join('');
     };
   }
@@ -78,6 +78,8 @@ export function makeModelCaller(model) {
     });
     if (!res.ok) throw new Error(`model call failed: HTTP ${res.status}`);
     const msg = (await res.json()).choices?.[0]?.message ?? {};
-    return msg.tool_calls?.[0]?.function?.arguments ?? msg.content ?? '';
+    const call = msg.tool_calls?.[0]?.function;
+    if (call) return call.name === REPLY_TOOL.name ? call.arguments ?? '' : '';
+    return msg.content ?? '';
   };
 }

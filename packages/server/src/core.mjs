@@ -157,39 +157,55 @@ export function buildPrompt({ question, history, facts, screen, route }) {
   return JSON.stringify(payload, null, 1);
 }
 
+export const MAX_MODEL_OUTPUT = 20000;
+
+/**
+ * Reads the model's reply: a reply object, a tool-call wrapper ({input}/{arguments}), JSON encoded
+ * twice, or JSON inside prose or code fences. One linear pass; input over MAX_MODEL_OUTPUT chars,
+ * or text holding more than one reply (e.g. a draft and a final), is rejected as ambiguous.
+ * Field types are checked separately by validateReplyShape.
+ */
 export function parseModelJson(text) {
   const tryParse = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
-  // Accept a reply object, a tool-call wrapper ({input}/{arguments}), or JSON encoded twice.
   const unwrap = (v, depth = 0) => {
     if (depth > 3 || v == null) return null;
-    if (typeof v === 'string') return unwrap(tryParse(v), depth + 1);
+    if (typeof v === 'string') return v.length <= MAX_MODEL_OUTPUT ? unwrap(tryParse(v), depth + 1) : null;
     if (typeof v !== 'object' || Array.isArray(v)) return null;
-    if (typeof v.status !== 'string' && (v.input ?? v.arguments) != null) return unwrap(v.input ?? v.arguments, depth + 1);
+    const inner = v.input ?? v.arguments;
+    if (typeof v.status !== 'string' && inner != null) return unwrap(inner, depth + 1);
     return v;
   };
   if (text && typeof text === 'object') return unwrap(text);
-  if (typeof text !== 'string') return null;
+  if (typeof text !== 'string' || text.length > MAX_MODEL_OUTPUT) return null;
   const whole = unwrap(tryParse(text.trim()));
   if (whole) return whole;
-  // Prose or code fences around the JSON: take the first balanced {...} that has a status,
-  // else the first that parses.
-  let first = null;
-  for (let i = text.indexOf('{'); i >= 0; i = text.indexOf('{', i + 1)) {
-    let depth = 0, inStr = false, esc = false;
-    for (let j = i; j < text.length; j++) {
-      const c = text[j];
-      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
-      if (c === '"') inStr = true;
-      else if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) {
-        const hit = unwrap(tryParse(text.slice(i, j + 1)));
-        if (hit && typeof hit.status === 'string') return hit;
-        first ??= hit;
-        break;
-      }
+  // Top-level {...} spans only; quotes are tracked inside braces so prose can't confuse the scan.
+  const found = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"' && depth > 0) inStr = true;
+    else if (c === '{') { if (depth++ === 0) start = j; }
+    else if (c === '}' && depth > 0 && --depth === 0) {
+      const hit = unwrap(tryParse(text.slice(start, j + 1)));
+      if (hit) found.push(hit);
     }
   }
-  return first;
+  const replies = found.filter((o) => typeof o.status === 'string');
+  if (replies.length > 1) return null;
+  return replies[0] ?? found[0] ?? null;
+}
+
+/** Strict field types for an answered/unavailable reply. Returns an error string or null. */
+export function validateReplyShape(r) {
+  if (typeof r.answer !== 'string') return 'answer is not text';
+  if (!Array.isArray(r.sources) || !r.sources.every((x) => typeof x === 'string')) return 'sources is not a list of ids';
+  const st = r.steps;
+  if (st == null) return null;
+  if (typeof st !== 'object' || Array.isArray(st) || typeof st.type !== 'string') return 'steps has the wrong shape';
+  for (const k of ['id', 'path']) if (k in st && typeof st[k] !== 'string') return `steps.${k} is not text`;
+  return null;
 }
 
 // ---------- screening ----------
@@ -278,6 +294,8 @@ function validateCore(raw, ctx) {
     return { response: { status, text: t.outOfScope, steps: null, link: null, handoff: null }, trace };
   }
   if (status === 'unknown') return fallback('model said unknown');
+  const shapeError = validateReplyShape(reply);
+  if (shapeError) return fallback(`invalid reply shape: ${shapeError}`);
 
   // Every source must be something we supplied.
   const byId = new Map();

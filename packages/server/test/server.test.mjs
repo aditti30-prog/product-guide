@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGuide } from '../src/index.mjs';
-import { scanText as serverScan, parseModelJson } from '../src/core.mjs';
+import { scanText as serverScan, parseModelJson, MAX_MODEL_OUTPUT } from '../src/core.mjs';
 import { makeModelCaller } from '../src/model.mjs';
 import { buildRuntimeMap, deriveDenylist, scanText as skillScan } from '../../../skills/product-guide/scripts/lib.mjs';
 
@@ -300,13 +300,13 @@ test('a page link dropped for missing route params is traced', async () => {
   assert.ok(r.debug.trace.includes(`link dropped: route params missing for ${path}`));
 });
 
-test('model output parser tolerates fences, prose, tool wrappers and double encoding', () => {
+test('model output parser: tolerant of wrappers, strict on ambiguity and size', () => {
   const reply = { status: 'answered', answer: 'Hi {there}', sources: [], steps: null };
   const json = JSON.stringify(reply);
   for (const raw of [
     json,
     '```json\n' + json + '\n```',
-    `Sure! Here it is: ${json} Hope that helps {ok}`,
+    `Sure! "Quoted" prose: ${json} Hope that helps {ok}`,
     `{"note":"draft"} ${json}`,
     JSON.stringify(json),
     JSON.stringify({ input: reply }),
@@ -314,6 +314,23 @@ test('model output parser tolerates fences, prose, tool wrappers and double enco
   ]) assert.deepEqual(parseModelJson(raw), reply, raw);
   assert.equal(parseModelJson('no json here'), null);
   assert.equal(parseModelJson('{broken'), null);
+  // Two candidate replies (a draft and a final) are ambiguous: rejected, not guessed.
+  assert.equal(parseModelJson(`Draft: ${json} Final: ${JSON.stringify({ ...reply, status: 'unknown' })}`), null);
+  // Oversized or deeply malformed output is rejected quickly.
+  const t0 = Date.now();
+  assert.equal(parseModelJson('{"a":'.repeat(3900)), null);
+  assert.equal(parseModelJson(json + ' '.repeat(MAX_MODEL_OUTPUT)), null);
+  assert.ok(Date.now() - t0 < 500);
+});
+
+test('reply fields with the wrong type fall back instead of reaching the customer', async () => {
+  const good = { status: 'answered', answer: 'Overdue means unpaid after the due date.', sources: ['kb-invoice-overdue'], steps: null };
+  for (const bad of [{ answer: 42 }, { answer: { x: 1 } }, { sources: 'kb-invoice-overdue' }, { sources: [7] }, { steps: 'task' }, { steps: [{ type: 'element' }] }, { steps: { type: 'element', id: 3 } }]) {
+    const r = await ask(fake({ ...good, ...bad }), 'what does overdue mean');
+    assert.equal(r.status, 'unknown', JSON.stringify(bad));
+    assert.ok(r.debug.trace.some((t) => t.startsWith('invalid reply shape')), JSON.stringify(bad));
+  }
+  assert.equal((await ask(fake(good), 'what does overdue mean')).status, 'answered');
 });
 
 test('model callers request a forced reply tool and send no sampling parameters', async () => {
@@ -337,6 +354,13 @@ test('model callers request a forced reply tool and send no sampling parameters'
     for (const b of bodies) for (const k of ['temperature', 'top_p', 'top_k']) assert.ok(!(k in b), k);
     await makeModelCaller({ provider: 'openai', name: 'm', structuredOutput: false })({ system: 's', user: 'u' });
     assert.ok(!('tools' in bodies[2]));
+    // A tool call with another name is not accepted as the reply.
+    globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('/v1/messages')
+      ? { content: [{ type: 'tool_use', name: 'other', input: reply }] }
+      : { choices: [{ message: { tool_calls: [{ function: { name: 'other', arguments: JSON.stringify(reply) } }] } }] }));
+    for (const provider of ['anthropic', 'openai']) {
+      assert.equal(await makeModelCaller({ provider, name: 'm' })({ system: 's', user: 'u' }), '');
+    }
   } finally {
     globalThis.fetch = realFetch;
   }

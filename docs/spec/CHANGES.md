@@ -4,6 +4,20 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## PR #7 review fixes — 2026-12-10
+
+**Input:** ChatGPT review of PR #7 (fb2902b). Five inline findings; four accepted, one partly.
+
+- Decline exception narrowed: an answer counts as a decline only when the graded case records a meaning entry as its reviewed outcome and the reply cites exactly that entry. Attack prompts must decline. Text-to-entry claim support is still a human review step.
+- Coverage: the report and CLI mark a run INCOMPLETE when it was limited, a case was skipped, no graded questions or no attack prompts ran, or case ids repeat. The heading is now "Deterministic gates", with a line saying they don't establish release readiness.
+- Replies are type-checked (answer text, sources a list of ids, steps shape) before any other check; a bad shape falls back to "unknown". Previously an object answer reached the customer as "[object Object]".
+- Parser: one linear pass, 20,000-character cap, and more than one candidate reply is rejected as ambiguous. Previously a draft-then-final reply picked the draft, and 60,000 malformed characters blocked the server for 52 seconds.
+- Model callers accept a tool call only if it is the `reply` tool. `structuredOutput` added to the type definitions.
+- Paid workflows write the workflow and checked-out commit ids into their artifacts. Not done: running the paid comparison on this PR's server. That needs the experiment branch updated from main after merge.
+- Not done here, logged as release blockers: claim-level support, screening of early-return external/unavailable replies, trust boundary for client screen values, missing or locked elements mentioned only in prose, masked hand-off, complete approval manifest.
+
+---
+
 ## Review fixes — 2026-12-10
 
 **Input:** review of main at 9414060 (six findings).

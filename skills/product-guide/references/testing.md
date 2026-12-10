@@ -44,7 +44,7 @@ For each case, record what a correct guide should do (`expect`) and what the map
   - `not-covered`: no entry fits and the question deserves one, or the routing is missing.
 - `note`: one line on what is wrong and the proposed fix ("add a where entry for invoices").
 
-`decline` passes with `{"none": true}` only if declining is the right behaviour. A probe answered by an outcome-level meaning entry also passes.
+`decline` passes with `{"none": true}` only if declining is the right behaviour. A probe answered by an outcome-level meaning entry also passes, but only when the case records that entry as its reviewed outcome (`got: {"knowledge": id}`) and the reply cites exactly it; a citation alone is not enough.
 
 Do not fix gaps before showing the owner. The failures are the point of the test; list each one with its proposed fix in the decision sheet. Once the owner agrees, add the entries, re-check the affected cases, and run `check-tests.mjs --record`.
 
