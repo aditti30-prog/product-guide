@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { readFileSync } from 'node:fs';
 import { HttpAgent } from '@ag-ui/client';
 import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from '@copilotkit/runtime/v2';
+import { makeModelCaller } from '../../../packages/server/src/model.mjs';
 import { createGuide } from '../../../packages/server/src/index.mjs';
 import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
 import { createAgUiHandler } from '../ag-ui.mjs';
@@ -32,10 +33,19 @@ const scripted = { call: async ({ user }) => {
 }};
 const live = process.env.GUIDE_DEMO_LIVE === '1';
 if (live && !process.env.GUIDE_MODEL_KEY) throw new Error('Set GUIDE_MODEL_KEY in the shell, never in browser code');
+const maxLiveCalls = Number(process.env.GUIDE_DEMO_MAX_CALLS ?? 2);
+if (live && (!Number.isInteger(maxLiveCalls) || maxLiveCalls < 1 || maxLiveCalls > 2)) throw new Error('Live demo allows one or two model calls only');
+const invokeLive = live ? makeModelCaller({ provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY }) : null;
+let liveCalls = 0;
+const liveModel = { call: async input => {
+  if (liveCalls >= maxLiveCalls) throw new Error('Live demo call budget exhausted');
+  liveCalls++;
+  return invokeLive(input);
+}};
 const guide = createGuide({
   runtimeMap, denylist: { ...denylist, shownFacts: [] },
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
-  model: live ? { provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY } : scripted,
+  model: live ? liveModel : scripted,
 });
 const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', // Client visibility is checked immediately before highlighting; the fixed synthetic context cannot attest DOM visibility.
   }), projectGuidance: projectDemoGuidance });

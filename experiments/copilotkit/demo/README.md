@@ -24,3 +24,5 @@ The optional AG-UI CUSTOM event carries host-allowlisted guidance metadata only,
 ## Live browser smoke
 
 Run `npx playwright test --config live.config.mjs` with the dedicated test secret available in the shell. Exactly two synthetic UI questions, no retries, no browser trace, no real data. The agent uses the direct Anthropic caller and Sonnet 5.5. The Vite process unsets the key. These checks test observable FAQ and plan restriction behaviour, not comprehensive semantic correctness or production readiness.
+
+Live requests are hard-capped server-side at two calls per process, independent of browser test behaviour. The layout reserves space for the popup on desktop to avoid highlighting a covered target.
