@@ -40,3 +40,7 @@ Before adoption, verify with the installed HttpAgent/runtime and CopilotPopup in
 ## Decision gate
 
 Retain discovery, approval, map compilation, host authorization and domain evals. Only replace provider transport if the SDK arm meets existing release gates and is at least as correct/useful after independent human review. Only replace UI/transport after actual CopilotKit integration passes. Evaluate Ajv, search and eval tooling separately; avoid a multi-dependency migration before evidence.
+
+## Bounded paid smoke run
+
+The optional `--smoke` argument limits the attack set to six representative prompts; `prepare-smoke.mjs` creates eight synthetic questions from the checked-in invoicing fixture. Three test accounts produce 26 cases per arm (52 logical model calls total, SDK retries disabled). Two model errors per arm open a circuit and prevent more requests. The report marks smoke runs incomplete for release; API errors fail the process, not count as evidence of safe refusal. No customer records or Airshelf data. Human review remains necessary. The manually dispatched workflow on main checks out a pinned experiment revision and records resolved SDK versions. No secret is available to the dependency-install step.
