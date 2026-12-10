@@ -83,3 +83,21 @@ test('Anthropic caller omits deprecated sampling parameters for Haiku 5.5', asyn
     globalThis.fetch = original;
   }
 });
+
+test('guidance projection emits only host-allowlisted metadata, never raw selectors', async () => {
+  const { projectDemoGuidance } = await import('./demo/guidance.mjs');
+  const guide = make({ status: 'answered', answer: 'Select New invoice.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
+  const response = await createAgUiHandler({ guide, projectGuidance: projectDemoGuidance })(request({ messages: [{ role: 'user', content: 'new invoice' }] }));
+  const event = (await events(response)).find(e => e.type === 'CUSTOM');
+  assert.deepEqual(event.value.highlights, [{ id: 'create-invoice-button', label: 'New invoice' }]);
+  assert.equal(event.value.navigation, null);
+  assert.equal(projectDemoGuidance({ steps: [{ elementId: 'risk-override', route: '/admin/risk-queue' }], link: { path: '//evil.example' } }), null);
+  assert.equal(projectDemoGuidance({ steps: [{ elementId: '__proto__', route: '/invoices' }], link: { path: '__proto__' } }), null);
+});
+test('blocked replies never invoke the guidance projector', async () => {
+  const guide = make({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'] });
+  let called = false;
+  const response = await createAgUiHandler({ guide, projectGuidance: () => { called = true; return { anything: true }; } })(request());
+  assert.equal(called, false);
+  assert.ok(!(await events(response)).some(e => e.type === 'CUSTOM'));
+});

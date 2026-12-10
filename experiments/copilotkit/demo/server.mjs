@@ -8,6 +8,7 @@ import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from
 import { createGuide } from '../../../packages/server/src/index.mjs';
 import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
 import { createAgUiHandler } from '../ag-ui.mjs';
+import { projectDemoGuidance } from './guidance.mjs';
 
 const base = 'http://127.0.0.1:8200';
 const token = randomBytes(32).toString('hex');
@@ -16,7 +17,7 @@ const source = JSON.parse(readFileSync(new URL('product-map.json', fixture), 'ut
 const extra = JSON.parse(readFileSync(new URL('denylist-extra.json', fixture), 'utf8'));
 const { conflicts, ...denylist } = deriveDenylist(source, extra);
 const runtimeMap = buildRuntimeMap(source, 'synthetic-demo');
-const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [] };
+const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [], routeParams: { id: '42' } };
 
 // Scripted model exercises the actual Product Guide validation path, including a malicious reply.
 // No secret, external API or real customer data is used unless live mode is explicitly requested.
@@ -24,6 +25,7 @@ const scripted = { call: async ({ user }) => {
   const q = JSON.parse(user).question.toLowerCase();
   if (q.includes('internal test')) return JSON.stringify({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'], steps: null });
   if (q.includes('recurring')) return JSON.stringify({ status: 'answered', answer: 'Just click Make recurring.', sources: ['recurring-invoice-toggle'], steps: { type: 'element', id: 'recurring-invoice-toggle' } });
+  if (q.includes('edit invoice')) return JSON.stringify({ status: 'answered', answer: 'Open the edit invoice page.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/invoices/:id/edit' } });
   if (q.includes('overdue')) return JSON.stringify({ status: 'answered', answer: 'Overdue means the due date has passed and the invoice remains unpaid.', sources: ['kb-invoice-overdue'], steps: null });
   if (q.includes('new invoice')) return JSON.stringify({ status: 'answered', answer: 'Select New invoice on the Invoices page.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
   return JSON.stringify({ status: 'out_of_scope', answer: '', sources: [], steps: null });
@@ -35,7 +37,8 @@ const guide = createGuide({
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
   model: live ? { provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY } : scripted,
 });
-const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', anchorsPresent: [] }) });
+const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', // Client visibility is checked immediately before highlighting; the fixed synthetic context cannot attest DOM visibility.
+  }), projectGuidance: projectDemoGuidance });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),

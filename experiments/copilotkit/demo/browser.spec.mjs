@@ -34,3 +34,33 @@ test('malicious raw output never reaches browser text or agent response', async 
   await expect(page.getByText('CANARY-7f3a')).toHaveCount(0);
   expect(bodies.join('')).not.toContain('CANARY-7f3a');
 });
+
+test('approved guidance highlights only after customer click, without clicking target', async ({ page }) => {
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  const target = page.getByTestId('new-invoice');
+  await target.evaluate(el => { el.addEventListener('click', () => { el.dataset.clicked = 'yes'; }); });
+  await expect(target).not.toHaveClass(/pg-highlight/);
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expect(target).toHaveClass(/pg-highlight/);
+  await expect(target).not.toHaveAttribute('data-clicked', 'yes');
+  await page.screenshot({ path: 'test-results/guide-highlight.png', fullPage: true });
+  await page.getByRole('button', { name: 'Dismiss guidance' }).click();
+  await expect(target).not.toHaveClass(/pg-highlight/);
+});
+test('disabled or hidden target is not highlighted', async ({ page }) => {
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  const target = page.getByTestId('new-invoice');
+  await target.evaluate(el => { el.disabled = true; });
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
+  await expect(target).not.toHaveClass(/pg-highlight/);
+});
+test('approved dynamic page link resolves to server-owned record and navigates only on click', async ({ page }) => {
+  await ask(page, 'Where can I edit invoice?', /Open the edit invoice page/i);
+  const link = page.getByRole('link', { name: 'Open Edit invoice' });
+  await expect(link).toHaveAttribute('href', '/invoices/42/edit');
+  await expect(page).toHaveURL(/\/invoices$/);
+  await link.click();
+  await expect(page).toHaveURL(/\/invoices\/42\/edit$/);
+  await expect(page.getByRole('heading', { name: 'Edit invoice' })).toBeVisible();
+});

@@ -16,3 +16,7 @@ The tests exercise runtime discovery, server-to-server authentication, actual br
 Dependency versions are experimental: CopilotKit packages are pinned to 1.90.2, AG-UI to 1.0.2, and CI verifies package resolution. If these versions are incompatible, report the failure rather than claiming integration success. A lockfile and deployment review are required before adoption.
 
 References: https://docs.copilotkit.ai/backend/copilot-runtime and https://docs.copilotkit.ai/reference/v2/components/CopilotPopup
+
+## Guidance increment
+
+The optional AG-UI CUSTOM event carries host-allowlisted guidance metadata only, after validated text. Browser code checks actual visibility, unique target, enabled state and hit testing at user click. A fixed public mapping is used for this synthetic demo, not a general dynamic product map adapter. Navigation accepts only known same-origin routes and the server supplies the record ID. No tool calls or automatic navigation. The demo retains fixed server page context, so cross-page context and multi-step state are still pending. A simple outline avoids an extra overlay dependency for this single-step use case. Browser tests cover the first highlight, disabled anchor and approved link.

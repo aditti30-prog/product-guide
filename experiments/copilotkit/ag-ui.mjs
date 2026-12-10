@@ -8,9 +8,9 @@ const statuses = new Set(['answered', 'unavailable', 'unknown', 'out_of_scope'])
 /** Mount as a separate POST route for CopilotKit's HttpAgent. The guide authenticates the request.
  * getGuideContext is optional, server-owned, and must resolve authorized context from the request.
  * Browser state, tools, context, forwardedProps and claimed identity are deliberately ignored.
- * This is a text-only spike: no tool execution, raw model output, or step metadata is emitted.
+ * Optional projectGuidance must be a host-owned allowlist projector. No tool execution or raw output.
  */
-export function createAgUiHandler({ guide, getGuideContext = async () => ({}) }) {
+export function createAgUiHandler({ guide, getGuideContext = async () => ({}), projectGuidance = () => null }) {
   if (typeof guide?.handler !== 'function') throw new TypeError('guide.handler required');
   return async (request) => {
     if (request.method !== 'POST') return json('POST only', 405);
@@ -38,6 +38,11 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}) })
       return json('guide unavailable', 502);
     }
     if (!statuses.has(result?.status) || typeof result.text !== 'string' || !result.text.trim()) return json('invalid guide response', 502);
+    let guidance = null;
+    // Only validated successful responses can produce optional UI metadata. A projection error fails closed.
+    if (result.status === 'answered') {
+      try { guidance = await projectGuidance({ steps: result.steps, link: result.link, text: result.text }); } catch {}
+    }
     const { threadId, runId } = input;
     const messageId = randomUUID();
     const events = [
@@ -45,6 +50,7 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}) })
       { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' },
       { type: 'TEXT_MESSAGE_CONTENT', messageId, delta: result.text },
       { type: 'TEXT_MESSAGE_END', messageId },
+      ...(guidance ? [{ type: 'CUSTOM', name: 'product-guide.guidance', value: guidance }] : []),
       { type: 'RUN_FINISHED', threadId, runId },
     ];
     return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''), {
