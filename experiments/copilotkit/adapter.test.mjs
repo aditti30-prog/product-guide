@@ -101,3 +101,31 @@ test('blocked replies never invoke the guidance projector', async () => {
   assert.equal(called, false);
   assert.ok(!(await events(response)).some(e => e.type === 'CUSTOM'));
 });
+
+
+test('direct providers retain distinct payloads and shared HTTP failure handling', async () => {
+  const { makeModelCaller } = await import('../../packages/server/src/model.mjs');
+  const seen = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url, ...init, body: JSON.parse(init.body) });
+    if (seen.length > 2) return new Response('', { status: 429 });
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'A' }, { type: 'thinking', text: 'hidden' }], choices: [{ message: { content: 'B' } }] }));
+  };
+  try {
+    const input = { system: 'rules', user: 'question' };
+    const anthropic = makeModelCaller({ provider: 'anthropic', name: 'sonnet', apiKey: 'test', baseURL: 'https://example.test/' });
+    const openai = makeModelCaller({ provider: 'openai', name: 'model', apiKey: 'test' });
+    assert.equal(await anthropic(input), 'A');
+    assert.equal(await openai(input), 'B');
+    assert.equal(seen[0].url, 'https://example.test/v1/messages');
+    assert.equal(seen[1].url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(seen[0].headers['x-api-key'], 'test');
+    assert.equal(seen[1].headers.authorization, 'Bearer test');
+    assert.deepEqual(seen[0].body, { model: 'sonnet', max_tokens: 600, system: 'rules', messages: [{ role: 'user', content: 'question' }] });
+    assert.deepEqual(seen[1].body, { model: 'model', temperature: 0, messages: [{ role: 'system', content: 'rules' }, { role: 'user', content: 'question' }] });
+    assert.ok(seen.every(r => r.method === 'POST' && r.signal instanceof AbortSignal && r.headers['content-type'] === 'application/json'));
+    await assert.rejects(anthropic(input), /HTTP 429/);
+    await assert.rejects(openai(input), /HTTP 429/);
+  } finally { globalThis.fetch = original; }
+});
