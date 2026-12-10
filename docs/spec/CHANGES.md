@@ -11,7 +11,7 @@ This log records every decision and change to the specification, why it was made
 - Disclosure scope: replace global shown-fact exceptions with per-source exact proof matches, check every price and final response labels, guard exact unavailable action mentions. Hash reviewed artifacts and resolvable source evidence in approval; legacy approval records/denylists must be regenerated. No semantic correctness guarantee.
 - Masked hand-off: omit raw question unless the host supplies explicit masking; use route pattern rather than record path. Operational logs do not repeat provider bodies or arbitrary model source IDs.
 - Retrieval/evals: reviewed alternate customer-language questions on tasks/elements, supplied/cited IDs, provider-failure coverage and false-fallback reporting. Preserve existing sales policy and independent-review requirements.
-- Verified at a9c0b73: 81/81 Node regression tests (18 and 22) and nine scripted browser tests; two live tests passed at workflow-only 2fa50a8. Additional active-highlight revalidation is covered by a new browser regression; verify the final candidate before claiming its result. Actual host auth and full independent release validation remain open.
+- Verified at a9c0b73: 81/81 Node regression tests (18 and 22) and nine scripted browser tests; two live tests passed at workflow-only 2fa50a8. The additional browser regression exposed a cloned highlight marker. The implementation now owns a separate pointer-events-none overlay, checks target identity/geometry and disposes on invalidation; tests cover cloning/replacement, visibility, route and geometry changes. Verify the final candidate before claiming its result. Actual host auth and full independent release validation remain open.
 
 ---
 

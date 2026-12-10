@@ -45,27 +45,50 @@ export function findVisibleTarget(id, path, root = document) {
   return el;
 }
 
-/** Revoke a highlight if the same target stops being visible on the same page.
- * Observe only while a highlight is active; never change application state. */
-export function watchHighlight(id, path, target, onInvalid) {
+/** The guide owns a separate, noninteractive overlay, not a class on an app node.
+ * Cloned or replaced app elements cannot inherit it. Revalidate identity and visibility
+ * while active, update geometry, and dispose on invalidation or dismissal. */
+export function mountHighlight(id, path, target, onInvalid) {
   const doc = target.ownerDocument, win = doc.defaultView;
-  let stopped = false;
+  const overlay = doc.createElement('div');
+  overlay.className = 'pg-highlight';
+  overlay.setAttribute('aria-hidden', 'true');
+  let stopped = false, frame = null;
   const events = ['scroll','resize','popstate','transitionend','animationend'];
-  const observer = new win.MutationObserver(check);
+  const observer = new win.MutationObserver(records => {
+    if (records.some(r => r.target !== overlay)) schedule();
+  });
+  const resize = new win.ResizeObserver(schedule);
   function stop() {
     if (stopped) return;
     stopped = true;
     observer.disconnect();
-    for (const event of events) win.removeEventListener(event, check, true);
+    resize.disconnect();
+    for (const event of events) win.removeEventListener(event, schedule, true);
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    overlay.remove();
   }
   function check() {
+    frame = null;
     if (stopped) return;
-    if (win.location.pathname !== path || findVisibleTarget(id, path, doc) !== target) {
+    if (win.location.pathname !== path || findVisibleTarget(id, path, doc) !== target || !overlay.isConnected) {
       stop();
       onInvalid();
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    for (const key of ['left','top','width','height']) {
+      const value = rect[key] + 'px';
+      if (overlay.style[key] !== value) overlay.style[key] = value;
     }
   }
+  function schedule() {
+    if (!stopped && frame === null) frame = win.requestAnimationFrame(check);
+  }
+  doc.body.append(overlay);
   observer.observe(doc.documentElement,{subtree:true,childList:true,attributes:true});
-  for (const event of events) win.addEventListener(event,check,true);
+  resize.observe(target);
+  for (const event of events) win.addEventListener(event,schedule,true);
+  check();
   return stop;
 }

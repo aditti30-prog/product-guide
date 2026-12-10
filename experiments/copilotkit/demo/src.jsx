@@ -3,17 +3,16 @@ import { createRoot } from 'react-dom/client';
 import { CopilotKit, CopilotPopup, useAgent } from '@copilotkit/react-core/v2';
 import '@copilotkit/react-core/v2/styles.css';
 import './style.css';
-import { findVisibleTarget, safeNavigation, watchHighlight } from './guidance.mjs';
+import { findVisibleTarget, safeNavigation, mountHighlight } from './guidance.mjs';
 import { records, recordForPath } from './records.mjs';
 
 function Guidance() {
   const { agent } = useAgent({ agentId: 'default' });
   const [guidance, setGuidance] = useState(null);
   const [notice, setNotice] = useState('');
-  const active = useRef(null);
-  const watcher = useRef(null);
+  const disposeHighlight = useRef(null);
   const runPath = useRef(null);
-  const clear = () => { watcher.current?.(); watcher.current = null; active.current?.classList.remove('pg-highlight'); active.current = null; };
+  const clear = () => { disposeHighlight.current?.(); disposeHighlight.current = null; };
   useEffect(() => {
     if (!agent) return;
     // This is only a navigation hint; the server derives authorization and record state.
@@ -33,10 +32,8 @@ function Guidance() {
     clear();
     const el = findVisibleTarget(id, window.location.pathname);
     if (!el) { setNotice('That option is not visible or available on this screen.'); return; }
-    el.classList.add('pg-highlight');
-    active.current = el;
-    watcher.current = watchHighlight(id, window.location.pathname, el, () => { clear(); setNotice('That option is no longer visible or available on this screen.'); });
     setNotice('Highlighted on this page. No action was taken.');
+    disposeHighlight.current = mountHighlight(id, window.location.pathname, el, () => { clear(); setNotice('That option is no longer visible or available on this screen.'); });
   }
   if (!guidance) return null;
   const path = safeNavigation(guidance.navigation?.path);
