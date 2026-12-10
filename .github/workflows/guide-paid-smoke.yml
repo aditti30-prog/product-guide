@@ -14,17 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7ce45221bf70c2736c5b6364d965cbeabbbd5fca
+          ref: d255fbe10bcf0e8434dee811d3d4f8a29c8e0491
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install candidate dependencies without model credentials
-        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund ai@6 @ai-sdk/anthropic@3
+      - name: Install locked dependencies without model credentials
+        working-directory: experiments/copilotkit
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Prepare synthetic cases
         run: |
           mkdir -p comparison-results
-          npm ls ai @ai-sdk/anthropic --json > comparison-results/dependencies.json
+          printf 'workflow: %s\ncandidate (checked out): %s\n' "${{ github.sha }}" "$(git rev-parse HEAD)" > comparison-results/revisions.txt
+          (cd experiments/copilotkit && npm ls ai @ai-sdk/anthropic --json) > comparison-results/dependencies.json
           node experiments/copilotkit/prepare-smoke.mjs /tmp/guide-smoke
           cp /tmp/guide-smoke/tests.json comparison-results/cases.json
           node --test experiments/copilotkit/adapter.test.mjs

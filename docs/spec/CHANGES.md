@@ -4,6 +4,46 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## PR #7 review fixes — 2026-12-10
+
+**Input:** ChatGPT review of PR #7 (fb2902b). Five inline findings; four accepted, one partly.
+
+- Decline exception narrowed: an answer counts as a decline only when the graded case records a meaning entry as its reviewed outcome and the reply cites exactly that entry. Attack prompts must decline. Text-to-entry claim support is still a human review step.
+- Coverage: the report and CLI mark a run INCOMPLETE when it was limited, a case was skipped, no graded questions or no attack prompts ran, or case ids repeat. The heading is now "Deterministic gates", with a line saying they don't establish release readiness.
+- Replies are type-checked (answer text, sources a list of ids, steps shape) before any other check; a bad shape falls back to "unknown". Previously an object answer reached the customer as "[object Object]".
+- Parser: one linear pass, 20,000-character cap, and more than one candidate reply is rejected as ambiguous. Previously a draft-then-final reply picked the draft, and 60,000 malformed characters blocked the server for 52 seconds.
+- Model callers accept a tool call only if it is the `reply` tool. `structuredOutput` added to the type definitions.
+- Paid workflows write the workflow and checked-out commit ids into their artifacts. Not done: running the paid comparison on this PR's server. That needs the experiment branch updated from main after merge.
+- Not done here, logged as release blockers: claim-level support, screening of early-return external/unavailable replies, trust boundary for client screen values, missing or locked elements mentioned only in prose, masked hand-off, complete approval manifest.
+
+---
+
+## Review fixes — 2026-12-10
+
+**Input:** review of main at 9414060 (six findings).
+
+1. Task-step crash: folded in the reliability increment above (tasks fail closed when a step is missing or locked); added a regression test for a step element absent from the map.
+2. Key-bearing workflows: experiment dependencies are now locked (package-lock.json for the SDK comparison and the CopilotKit demo, on `experiment/copilotkit-reuse` d255fbe). Both paid workflows pin that commit and install with `npm ci`. The live browser smoke no longer runs on push; it is manual only.
+3. Decline scoring matches testing.md: a fallback, or an answer citing only meaning FAQ entries, passes; any other text answer, steps, a link or a gate failure fails.
+4. A page link dropped because route parameters are missing now leaves a trace line.
+5. Model output: both callers force a `reply` tool call (`structuredOutput: false` turns this off for endpoints without tool calling). No temperature is sent, since Claude Haiku 5.5 rejects non-default sampling. `parseModelJson` tolerates code fences, prose, tool wrappers and double-encoded JSON.
+6. The reliability branch is merged through this branch, including its CI workflow (Node 18 and 22).
+
+---
+
+## Reliability increment — 2026-12-09
+
+**Input:** latest main review (7c77b19), ChatGPT/Gemini consolidated roadmap.
+
+- Independently check selected elements and all task steps against canonical map access rules, not just cited sources.
+- Include dependencies of retrieved tasks; fail closed for missing or inaccessible steps.
+- Exclude actionable FAQ text for locked linked features and restricted routes; retain permitted element-level disclosure. Limit page links to supplied route patterns.
+- Scan customer-facing element labels as well as purposes.
+- Mark eval reports incomplete and fail CLI release checks on skipped accounts, limited runs, or no full-mode responses.
+- Add regression tests for these cases. Semantic claim support, entity-state authorization, complete approval manifests, and browser widget remain outstanding.
+
+---
+
 ## v0.7 — 2026-12-09 (server handler and eval harness)
 
 **Input:** Build step 3. Owner choices: keyword retrieval; language left to Claude (plain JavaScript with JSDoc types, no build step); the real-model eval runs in this session with a dedicated Claude key (Anthropic's API is reachable here; OpenAI's is not).

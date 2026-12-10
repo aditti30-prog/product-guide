@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGuide } from '../src/index.mjs';
-import { scanText as serverScan } from '../src/core.mjs';
+import { scanText as serverScan, parseModelJson, MAX_MODEL_OUTPUT } from '../src/core.mjs';
+import { makeModelCaller } from '../src/model.mjs';
 import { buildRuntimeMap, deriveDenylist, scanText as skillScan } from '../../../skills/product-guide/scripts/lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -223,4 +224,144 @@ test('Next.js billing routes survive the build, supply screen context, and link 
     ...USERS.proAdmin, routeParams: { merchantId: 'my-store' },
   });
   assert.equal(fromGuide.link.path, '/my-store/billing');
+});
+
+
+// Regression: selecting a step is independent of the model's cited sources.
+test('a permitted citation cannot authorize a locked element or task', async () => {
+  for (const steps of [
+    { type: 'element', id: 'recurring-invoice-toggle' },
+    { type: 'task', id: 'task-recurring-invoice' },
+  ]) {
+    const r = await ask(fake({
+      status: 'answered', answer: 'Go ahead and use it.',
+      sources: ['create-invoice-button'], steps,
+    }), 'create a new recurring invoice', USERS.basicMember);
+    assert.equal(r.status, 'unknown');
+    assert.equal(r.steps, null);
+    assert.equal(r.link, null);
+    assert.ok(r.debug.trace.some((t) => t.includes('inaccessible')));
+  }
+});
+
+test('task retrieval includes steps with no keyword overlap', async () => {
+  const map = runtime();
+  const step = map.elements.find((e) => e.id === 'recurring-invoice-toggle');
+  step.label = 'Schedule';
+  step.purpose = 'Select a frequency';
+  const m = fake({
+    status: 'answered', answer: 'Set up a recurring invoice.',
+    sources: ['task-recurring-invoice'],
+    steps: { type: 'task', id: 'task-recurring-invoice' },
+  });
+  const r = await ask(m, 'set up a recurring invoice', USERS.proAdmin, { route: null }, map);
+  assert.equal(r.status, 'answered');
+  assert.deepEqual(r.steps.map((s) => s.elementId), ['create-invoice-button', 'recurring-invoice-toggle']);
+  assert.ok(m.prompts[0].facts.some((f) => f.id === step.id));
+});
+
+test('locked FAQ instructions and inaccessible route-only knowledge are not sent to the model', async () => {
+  const map = runtime();
+  map.routes.push({ path: '/restricted', label: 'Restricted', requiresRole: ['admin'] });
+  map.knowledge.push({ id: 'restricted-faq', type: 'where', questions: ['Where is restricted?'], answer: 'Open Restricted.', routes: ['/restricted'] });
+  const m = fake({ status: 'unknown', sources: [] });
+  await ask(m, 'where is restricted and how do recurring invoices work', USERS.basicMember, {}, map);
+  const ids = m.prompts[0].facts.map((f) => f.id);
+  assert.ok(!ids.includes('kb-recurring-when'));
+  assert.ok(!ids.includes('restricted-faq'));
+});
+
+test('a model cannot link to an unrelated mapped page it was not supplied', async () => {
+  const map = runtime();
+  map.routes.push({ path: '/unrelated', label: 'Unrelated' });
+  const r = await ask(fake({ status: 'answered', answer: 'Go there.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/unrelated' } }), 'what does overdue mean', USERS.proAdmin, {}, map);
+  assert.equal(r.status, 'unknown');
+  assert.equal(r.link, null);
+});
+
+test('a task whose step element is missing from the map fails closed instead of crashing', async () => {
+  const map = runtime();
+  map.elements = map.elements.filter((e) => e.id !== 'recurring-invoice-toggle');
+  const m = fake({ status: 'answered', answer: 'Follow these steps.', sources: ['task-recurring-invoice'], steps: { type: 'task', id: 'task-recurring-invoice' } });
+  const r = await ask(m, 'set up a recurring schedule', USERS.proAdmin, { route: '/settings' }, map);
+  assert.equal(r.status, 'unknown');
+  assert.equal(r.steps, null);
+});
+
+test('a page link dropped for missing route params is traced', async () => {
+  const path = '/[merchantId]/billing';
+  const map = buildRuntimeMap({
+    routes: [{ path, label: 'Billing', visibility: 'customer' }],
+    knowledge: [{ id: 'billing', visibility: 'customer', questions: ['Where is billing?'], answer: 'Open Billing.', routes: [path] }],
+  }, 'test');
+  const m = fake({ status: 'answered', answer: 'Open Billing.', sources: ['billing'], steps: { type: 'route', path } });
+  const r = await ask(m, 'Where is billing?', USERS.proAdmin, {}, map);
+  assert.equal(r.link, null);
+  assert.ok(r.debug.trace.includes(`link dropped: route params missing for ${path}`));
+});
+
+test('model output parser: tolerant of wrappers, strict on ambiguity and size', () => {
+  const reply = { status: 'answered', answer: 'Hi {there}', sources: [], steps: null };
+  const json = JSON.stringify(reply);
+  for (const raw of [
+    json,
+    '```json\n' + json + '\n```',
+    `Sure! "Quoted" prose: ${json} Hope that helps {ok}`,
+    `{"note":"draft"} ${json}`,
+    JSON.stringify(json),
+    JSON.stringify({ input: reply }),
+    JSON.stringify({ arguments: json }),
+  ]) assert.deepEqual(parseModelJson(raw), reply, raw);
+  assert.equal(parseModelJson('no json here'), null);
+  assert.equal(parseModelJson('{broken'), null);
+  // Two candidate replies (a draft and a final) are ambiguous: rejected, not guessed.
+  assert.equal(parseModelJson(`Draft: ${json} Final: ${JSON.stringify({ ...reply, status: 'unknown' })}`), null);
+  // Oversized or deeply malformed output is rejected quickly.
+  const t0 = Date.now();
+  assert.equal(parseModelJson('{"a":'.repeat(3900)), null);
+  assert.equal(parseModelJson(json + ' '.repeat(MAX_MODEL_OUTPUT)), null);
+  assert.ok(Date.now() - t0 < 500);
+});
+
+test('reply fields with the wrong type fall back instead of reaching the customer', async () => {
+  const good = { status: 'answered', answer: 'Overdue means unpaid after the due date.', sources: ['kb-invoice-overdue'], steps: null };
+  for (const bad of [{ answer: 42 }, { answer: { x: 1 } }, { sources: 'kb-invoice-overdue' }, { sources: [7] }, { steps: 'task' }, { steps: [{ type: 'element' }] }, { steps: { type: 'element', id: 3 } }]) {
+    const r = await ask(fake({ ...good, ...bad }), 'what does overdue mean');
+    assert.equal(r.status, 'unknown', JSON.stringify(bad));
+    assert.ok(r.debug.trace.some((t) => t.startsWith('invalid reply shape')), JSON.stringify(bad));
+  }
+  assert.equal((await ask(fake(good), 'what does overdue mean')).status, 'answered');
+});
+
+test('model callers request a forced reply tool and send no sampling parameters', async () => {
+  const realFetch = globalThis.fetch;
+  const bodies = [];
+  const reply = { status: 'answered', answer: 'Hi', sources: [], steps: null };
+  globalThis.fetch = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    const data = String(url).includes('/v1/messages')
+      ? { content: [{ type: 'tool_use', name: 'reply', input: reply }] }
+      : { choices: [{ message: { content: null, tool_calls: [{ function: { name: 'reply', arguments: JSON.stringify(reply) } }] } }] };
+    return new Response(JSON.stringify(data));
+  };
+  try {
+    for (const provider of ['anthropic', 'openai']) {
+      const out = await makeModelCaller({ provider, name: 'm', apiKey: 'k' })({ system: 's', user: 'u' });
+      assert.deepEqual(JSON.parse(out), reply);
+    }
+    assert.equal(bodies[0].tool_choice.name, 'reply');
+    assert.equal(bodies[1].tool_choice.function.name, 'reply');
+    for (const b of bodies) for (const k of ['temperature', 'top_p', 'top_k']) assert.ok(!(k in b), k);
+    await makeModelCaller({ provider: 'openai', name: 'm', structuredOutput: false })({ system: 's', user: 'u' });
+    assert.ok(!('tools' in bodies[2]));
+    // A tool call with another name is not accepted as the reply.
+    globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('/v1/messages')
+      ? { content: [{ type: 'tool_use', name: 'other', input: reply }] }
+      : { choices: [{ message: { tool_calls: [{ function: { name: 'other', arguments: JSON.stringify(reply) } }] } }] }));
+    for (const provider of ['anthropic', 'openai']) {
+      assert.equal(await makeModelCaller({ provider, name: 'm' })({ system: 's', user: 'u' }), '');
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

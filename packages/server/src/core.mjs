@@ -69,7 +69,9 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const elements = [];
   for (const e of arr(map.elements)) {
     const access = hasAccess(e, user);
-    const routeAccess = hasAccess(findRoute(map, e.route) ?? {}, user);
+    const mappedRoute = findRoute(map, e.route);
+    if (!mappedRoute) continue; // dangling entries fail closed
+    const routeAccess = hasAccess(mappedRoute, user);
     const available = access.ok && routeAccess.ok;
     const missing = access.missing ?? routeAccess.missing;
     if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
@@ -81,7 +83,14 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const visible = (ids) => arr(ids).every((id) => elById.has(id));
 
   const knowledge = arr(map.knowledge)
-    .filter((k) => visible(k.elements))
+    // FAQs can contain actionable instructions. Never expose their text for locked
+    // features; the approved element description is the safe disclosure instead.
+    .filter((k) => visible(k.elements)
+      && arr(k.elements).every((id) => elById.get(id).available)
+      && arr(k.routes).every((path) => {
+        const r = findRoute(map, path);
+        return r && hasAccess(r, user).ok;
+      }))
     .map((k) => ({ ...k, _score: score(q, `${arr(k.questions).join(' ')} ${k.answer}`) * 1.5 + (arr(k.routes).some(onRoute) ? 0.5 : 0) }));
   const tasks = arr(map.tasks)
     .filter((t) => visible(t.steps))
@@ -93,10 +102,22 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   // Always include elements on the current page so "what's this / where is" questions have context.
   for (const e of elements) if (onRoute(e.route) && !pickedEls.includes(e) && pickedEls.length < lim.elements + 4) pickedEls.push(e);
 
+  const pickedTasks = top(tasks, lim.tasks);
+  // Close over task dependencies, even when a required element has no keyword
+  // overlap. The element budget is soft for these dependencies.
+  const selectedIds = new Set(pickedEls.map((e) => e.id));
+  for (const task of pickedTasks) {
+    for (const id of task.steps) {
+      if (!selectedIds.has(id)) {
+        pickedEls.push(elById.get(id));
+        selectedIds.add(id);
+      }
+    }
+  }
   return {
     knowledge: top(knowledge, lim.knowledge),
     elements: pickedEls,
-    tasks: top(tasks, lim.tasks),
+    tasks: pickedTasks,
     outside: top(outside, lim.outside),
   };
 }
@@ -136,16 +157,55 @@ export function buildPrompt({ question, history, facts, screen, route }) {
   return JSON.stringify(payload, null, 1);
 }
 
+export const MAX_MODEL_OUTPUT = 20000;
+
+/**
+ * Reads the model's reply: a reply object, a tool-call wrapper ({input}/{arguments}), JSON encoded
+ * twice, or JSON inside prose or code fences. One linear pass; input over MAX_MODEL_OUTPUT chars,
+ * or text holding more than one reply (e.g. a draft and a final), is rejected as ambiguous.
+ * Field types are checked separately by validateReplyShape.
+ */
 export function parseModelJson(text) {
-  if (typeof text !== 'string') return null;
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    return JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
+  const tryParse = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
+  const unwrap = (v, depth = 0) => {
+    if (depth > 3 || v == null) return null;
+    if (typeof v === 'string') return v.length <= MAX_MODEL_OUTPUT ? unwrap(tryParse(v), depth + 1) : null;
+    if (typeof v !== 'object' || Array.isArray(v)) return null;
+    const inner = v.input ?? v.arguments;
+    if (typeof v.status !== 'string' && inner != null) return unwrap(inner, depth + 1);
+    return v;
+  };
+  if (text && typeof text === 'object') return unwrap(text);
+  if (typeof text !== 'string' || text.length > MAX_MODEL_OUTPUT) return null;
+  const whole = unwrap(tryParse(text.trim()));
+  if (whole) return whole;
+  // Top-level {...} spans only; quotes are tracked inside braces so prose can't confuse the scan.
+  const found = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let j = 0; j < text.length; j++) {
+    const c = text[j];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"' && depth > 0) inStr = true;
+    else if (c === '{') { if (depth++ === 0) start = j; }
+    else if (c === '}' && depth > 0 && --depth === 0) {
+      const hit = unwrap(tryParse(text.slice(start, j + 1)));
+      if (hit) found.push(hit);
+    }
   }
+  const replies = found.filter((o) => typeof o.status === 'string');
+  if (replies.length > 1) return null;
+  return replies[0] ?? found[0] ?? null;
+}
+
+/** Strict field types for an answered/unavailable reply. Returns an error string or null. */
+export function validateReplyShape(r) {
+  if (typeof r.answer !== 'string') return 'answer is not text';
+  if (!Array.isArray(r.sources) || !r.sources.every((x) => typeof x === 'string')) return 'sources is not a list of ids';
+  const st = r.steps;
+  if (st == null) return null;
+  if (typeof st !== 'object' || Array.isArray(st) || typeof st.type !== 'string') return 'steps has the wrong shape';
+  for (const k of ['id', 'path']) if (k in st && typeof st[k] !== 'string') return `steps.${k} is not text`;
+  return null;
 }
 
 // ---------- screening ----------
@@ -234,6 +294,8 @@ function validateCore(raw, ctx) {
     return { response: { status, text: t.outOfScope, steps: null, link: null, handoff: null }, trace };
   }
   if (status === 'unknown') return fallback('model said unknown');
+  const shapeError = validateReplyShape(reply);
+  if (shapeError) return fallback(`invalid reply shape: ${shapeError}`);
 
   // Every source must be something we supplied.
   const byId = new Map();
@@ -284,16 +346,26 @@ function validateCore(raw, ctx) {
     if (st.type === 'task') {
       const task = facts.tasks.find((x) => x.id === st.id);
       if (!task) return fallback(`phantom task ${st.id}`);
-      steps = task.steps.map((id) => anchorOf(facts.elements.find((e) => e.id === id)));
+      const required = task.steps.map((id) => facts.elements.find((e) => e.id === id));
+      if (!required.length || required.some((e) => !e)) return fallback('task dependencies missing');
+      if (required.some((e) => !stepAllowed(e, map, user))) return fallback('inaccessible task step');
+      steps = required.map(anchorOf);
     } else if (st.type === 'element') {
       const el = facts.elements.find((e) => e.id === st.id);
       if (!el) return fallback(`phantom element ${st.id}`);
+      if (!stepAllowed(el, map, user)) return fallback('inaccessible element');
       steps = [anchorOf(el)];
     } else if (st.type === 'route') {
-      const r = findRoute(map, String(st.path ?? ''));
-      if (!r || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
+      const r = arr(map.routes).find((entry) => entry.path === st.path);
+      const suppliedPaths = new Set([
+        ...(route ? [route.path] : []),
+        ...facts.knowledge.flatMap((k) => arr(k.routes)),
+        ...facts.elements.filter((e) => e.available).map((e) => e.route),
+      ]);
+      if (!r || !suppliedPaths.has(r.path) || !hasAccess(r, user).ok) return fallback(`phantom or inaccessible page ${st.path}`);
       const path = resolveRoute(r.path, user.routeParams);
       if (path && findRoute(map, path) === r) link = { path, label: r.label };
+      else trace.push(`link dropped: route params missing for ${r.path}`);
     } else {
       trace.push('unapproved step shape; shown as text only');
     }
@@ -330,6 +402,13 @@ function validateCore(raw, ctx) {
     return fallback('screened', { blocked: true });
   }
   return { response: { status: 'answered', text, steps, link, handoff }, trace };
+}
+
+// A selected step is a separate trust boundary from model-cited sources.
+function stepAllowed(el, map, user) {
+  const canonical = arr(map.elements).find((e) => e.id === el.id);
+  const route = canonical && findRoute(map, canonical.route);
+  return !!(el.available && canonical && route && hasAccess(canonical, user).ok && hasAccess(route, user).ok);
 }
 
 function anchorOf(el) {
