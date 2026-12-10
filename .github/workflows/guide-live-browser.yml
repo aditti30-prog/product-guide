@@ -1,0 +1,42 @@
+name: Product Guide live Sonnet browser smoke
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/guide-live-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guide-live-browser
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run bounded Sonnet browser smoke once')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/copilotkit/demo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a2b72b8f77cc947610bb7114d21e679a0f4b9f5c
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Test two synthetic questions through actual CopilotKit popup
+        env:
+          GUIDE_MODEL_KEY: ${{ secrets.GUIDE_MODEL_KEY }}
+          GUIDE_DEMO_MAX_CALLS: '2'
+        run: npx playwright test --config live.config.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-sonnet-browser
+          path: experiments/copilotkit/demo/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
