@@ -19,10 +19,9 @@ The tests use the real Product Guide server with scripted model output; the SDK 
 
 ## Try the SDK comparison (Node 22+)
 
-In a disposable checkout, install and record exact resolved dependency versions:
+Install the locked dependency versions and record them:
 ```sh
-npm install --no-save --package-lock=false ai @ai-sdk/anthropic @ai-sdk/openai
-npm ls ai @ai-sdk/anthropic @ai-sdk/openai
+(cd experiments/copilotkit && npm ci --ignore-scripts && npm ls ai @ai-sdk/anthropic @ai-sdk/openai)
 export GUIDE_MODEL_PROVIDER=anthropic
 export GUIDE_MODEL_NAME=your-test-model
 # Set GUIDE_MODEL_KEY securely in the shell; never commit it.

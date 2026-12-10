@@ -4,7 +4,7 @@ This loopback-only single-user synthetic app uses the actual CopilotKit v2 React
 
 Node 22+, run from this folder:
 ```sh
-npm install
+npm ci
 npm ls @ag-ui/client
 npx playwright install chromium
 npm run e2e
