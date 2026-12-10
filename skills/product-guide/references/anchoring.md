@@ -6,7 +6,7 @@ The guide highlights an element only after finding it on the live page, so each 
 
 1. `{"type": "testid", "value": "..."}`: an existing `data-testid`.
 2. `{"type": "id", "value": "..."}`: a stable, non-generated `id`.
-3. `{"type": "role", "role": "button", "name": "Export"}`: accessible role and name, when the name is fixed UI text (not user data, not translated at runtime unless you record the default locale).
+3. `{"type": "role", "role": "button", "name": "Export"}`: accessible role and name, only when the name is fixed UI text and unique within the intended scope (not user data, not translated at runtime unless you record the default locale). Repeated row actions and ambiguous names need a reviewed stable anchor or no highlight. Recheck uniqueness, visibility and enabled state immediately before highlighting.
 4. `{"type": "guide-id", "value": "...", "proposed": true}`: a new `data-guide-id`, proposed but not applied.
 
 Avoid CSS classes, DOM position, and generated IDs; they break silently.

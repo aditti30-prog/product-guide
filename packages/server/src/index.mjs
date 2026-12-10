@@ -1,6 +1,6 @@
 // Product Guide server. Mount guide.handler (and optionally guide.handoffHandler) in your backend.
 // Works with any framework that speaks the Fetch API (Next.js route handlers, Remix, Hono, Bun, Deno);
-// for Express, see the README adapter.
+// for Express, see docs/integration.md.
 import { hasAccess, findRoute, cleanScreenContext, selectFacts, buildPrompt, validateReply, SYSTEM_PROMPT } from './core.mjs';
 import { makeModelCaller } from './model.mjs';
 
@@ -12,7 +12,7 @@ const MAX_QUESTION = 500;
  * @param {import('./index').GuideOptions} options
  */
 export function createGuide(options) {
-  const { runtimeMap, denylist, getUserContext, texts = {}, onEvent = () => {}, handoff = {}, debug = false } = options;
+  const { runtimeMap, denylist, getUserContext, getPageContext, texts = {}, onEvent = () => {}, handoff = {}, debug = false } = options;
   if (!runtimeMap?.routes || !denylist) throw new Error('runtimeMap and denylist are required (from build.mjs)');
   if (typeof getUserContext !== 'function') throw new Error('getUserContext(request) is required');
   const callModel = makeModelCaller(options.model);
@@ -34,7 +34,7 @@ export function createGuide(options) {
     try {
       raw = await callModel({ system: SYSTEM_PROMPT, user: buildPrompt({ question, history, facts, screen: screenCtx, route }) });
     } catch (err) {
-      emit({ type: 'model_error', message: String(err?.message ?? err) });
+      emit({ type: 'model_error' });
       raw = null;
     }
     const { response, trace } = validateReply(raw, { question, facts, map: runtimeMap, user, route, anchorsPresent, screen: screenCtx, deny: denylist, texts });
@@ -54,7 +54,19 @@ export function createGuide(options) {
     if (typeof body?.question !== 'string' || !body.question.trim()) return json({ error: 'question is required' }, 400);
     const user = await getUserContext(request);
     if (!user) return json({ error: 'not signed in' }, 401);
-    return json(await answer(body, normaliseUser(user)));
+    const verifiedUser = normaliseUser(user);
+    // Route is a hint, never a permission grant. The host resolves record ownership and
+    // actual screen values from its authenticated application state, not the request body.
+    let context = {};
+    if (getPageContext) {
+      try { context = await getPageContext({ request, user: verifiedUser, route: String(body.route ?? '').slice(0, 500) }) ?? {}; }
+      catch { emit({ type: 'context_error' }); }
+    }
+    return json(await answer({
+      question: body.question, history: body.history, route: context.route ?? body.route,
+      anchorsPresent: context.anchorsPresent ?? body.anchorsPresent,
+      screenContext: context.screenContext,
+    }, normaliseUser({ ...verifiedUser, elementAvailability: context.elementAvailability ?? verifiedUser.elementAvailability })));
   }
 
   async function handoffHandler(request) {
@@ -67,12 +79,25 @@ export function createGuide(options) {
     } catch {
       return json({ error: 'invalid JSON' }, 400);
     }
-    const reason = ['unavailable_plan', 'unavailable_role', 'advice', 'pricing', 'external', 'unknown', 'user_request'].includes(body?.reason) ? body.reason : 'user_request';
+    const reason = ['unavailable_plan', 'unavailable_role', 'unavailable_state', 'advice', 'pricing', 'external', 'unknown', 'user_request'].includes(body?.reason) ? body.reason : 'user_request';
+    const matched = findRoute(runtimeMap, String(body?.route ?? '').slice(0, 500));
+    const route = matched && hasAccess(matched, user).ok ? matched.path : null;
+    const requested = ['sales', 'admin', 'support'].includes(body?.routeTo) ? body.routeTo : null;
+    const routeTo = ['unavailable_plan', 'advice', 'pricing'].includes(reason) ? 'sales'
+      : reason === 'unavailable_role' ? (requested === 'sales' ? 'sales' : 'admin')
+      : reason === 'unavailable_state' || reason === 'unknown' ? 'support' : requested ?? 'support';
+    // No raw customer question leaves the app by default. Host masking is explicit,
+    // because generic regexes cannot reliably recognize customer names/record details.
+    let question = '';
+    if (typeof handoff.maskQuestion === 'function') {
+      try { question = String(await handoff.maskQuestion(String(body?.question ?? '').slice(0, MAX_QUESTION), { user, route }) ?? '').slice(0, MAX_QUESTION); }
+      catch { emit({ type: 'handoff_mask_error' }); }
+    }
     const payload = {
       reason,
-      routeTo: body?.routeTo ?? null,
-      question: String(body?.question ?? '').slice(0, MAX_QUESTION),
-      route: String(body?.route ?? '').slice(0, 200),
+      routeTo,
+      question,
+      route,
       role: user.role ?? null,
       plan: user.plan ?? null,
       userId: user.id ?? null,
@@ -87,5 +112,5 @@ export function createGuide(options) {
   return { answer: (input, user) => answer(input, normaliseUser(user)), handler, handoffHandler };
 }
 
-const normaliseUser = (u) => ({ id: u.id, role: u.role ?? null, plan: u.plan ?? null, entitlements: Array.isArray(u.entitlements) ? u.entitlements : [], routeParams: u.routeParams ?? {} });
+const normaliseUser = (u) => ({ id: u.id, role: u.role ?? null, plan: u.plan ?? null, entitlements: Array.isArray(u.entitlements) ? u.entitlements : [], routeParams: u.routeParams ?? {}, elementAvailability: u.elementAvailability && typeof u.elementAvailability === 'object' ? u.elementAvailability : {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

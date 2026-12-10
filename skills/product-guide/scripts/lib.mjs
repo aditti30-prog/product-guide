@@ -81,6 +81,8 @@ export function validate(map) {
     if (el.anchor === null || el.anchor === undefined) {
       if (isCustomer(el)) warn(w, 'no anchor: the guide can link but not highlight');
     } else checkEnum(el.anchor.type, ENUMS.anchor, w, 'anchor.type', err);
+    if (el.requiresStateCheck !== undefined && typeof el.requiresStateCheck !== 'boolean') err(w, 'requiresStateCheck must be boolean');
+    if (isCustomer(el) && el.requiresStateCheck === true && el.discloseWhenUnavailable !== false && (typeof el.stateUnavailableReason !== 'string' || !el.stateUnavailableReason.trim())) err(w, 'conditional element needs a stateUnavailableReason (or discloseWhenUnavailable: false)');
     if (isCustomer(el) && isRestricted(el)) {
       if (el.discloseWhenUnavailable === undefined) warn(w, 'discloseWhenUnavailable not set; treated as true');
       if (el.discloseWhenUnavailable !== false && !el.unavailableReason) {
@@ -246,6 +248,7 @@ export function customerTexts(map, all = false) {
     push(`element ${e.id} label`, e.label, e);
     push(`element ${e.id} purpose`, e.purpose, e);
     push(`element ${e.id} unavailableReason`, e.unavailableReason, e);
+    push(`element ${e.id} stateUnavailableReason`, e.stateUnavailableReason, e);
   }
   for (const t of arr(map.tasks).filter(keep)) push(`task ${t.id} title`, t.title, t);
   for (const k of arr(map.knowledge).filter(keep)) {
@@ -309,7 +312,7 @@ export function buildRuntimeMap(map, mapSha256) {
     elements: arr(map.elements)
       .filter((e) => isCustomer(e) && customerRoutes.has(e.route))
       .map((e) => ({
-        ...pick(e, ['id', 'label', 'purpose', 'route', 'anchor', 'requiresRole', 'requiresEntitlement', 'unavailableReason', 'docs']),
+        ...pick(e, ['id', 'label', 'purpose', 'route', 'anchor', 'requiresRole', 'requiresEntitlement', 'unavailableReason', 'requiresStateCheck', 'stateUnavailableReason', 'docs']),
         discloseWhenUnavailable: e.discloseWhenUnavailable !== false,
       })),
     tasks: arr(map.tasks).filter(isCustomer).map((t) => pick(t, ['id', 'title', 'steps'])),

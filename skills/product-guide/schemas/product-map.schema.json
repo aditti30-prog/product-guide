@@ -241,6 +241,14 @@
         },
         "displayedFacts": {
           "$ref": "#/$defs/displayedFacts"
+        },
+        "requiresStateCheck": {
+          "type": "boolean",
+          "description": "True when availability depends on record/UI state beyond role and entitlement. Requires a server-owned availability decision."
+        },
+        "stateUnavailableReason": {
+          "type": "string",
+          "description": "Approved customer-facing explanation for a known unavailable state; never an internal predicate or raw record value."
         }
       }
     },

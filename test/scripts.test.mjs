@@ -211,3 +211,17 @@ test('customer-facing element labels are scanned for leaks', () => {
   const findings = blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot }));
   assert.ok(findings.some((f) => f.where.includes('label') && f.kind === 'canary'));
 });
+
+test('conditional elements require safe explanations and compile the state contract', async () => {
+  const { buildRuntimeMap } = await import('../skills/product-guide/scripts/lib.mjs');
+  const map = load();
+  map.elements[0].requiresStateCheck = true;
+  assert.ok(validate(map).errors.some(e => e.includes('stateUnavailableReason')));
+  map.elements[0].stateUnavailableReason = 'This option is not available right now.';
+  assert.deepEqual(validate(map).errors, []);
+  const runtime = buildRuntimeMap(map, 'test');
+  assert.equal(runtime.elements[0].requiresStateCheck, true);
+  assert.equal(runtime.elements[0].stateUnavailableReason, map.elements[0].stateUnavailableReason);
+  map.elements[0].stateUnavailableReason = 'CANARY-7f3a';
+  assert.ok(blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot })).some(f => f.where.includes('stateUnavailableReason')));
+});

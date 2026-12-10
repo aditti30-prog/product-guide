@@ -6,6 +6,8 @@ export interface GuideUser {
   entitlements: string[];
   /** Raw URL parameter values verified by the app server, used to build dynamic links. */
   routeParams?: Record<string, string | string[]>;
+  /** Server-verified availability for conditional elements, scoped to the authorized record. Missing means unknown. */
+  elementAvailability?: Record<string, boolean>;
 }
 
 export interface ModelOptions {
@@ -27,13 +29,22 @@ export interface GuideOptions {
   denylist: any;
   /** Role, plan and entitlements from your own session. Return null if not signed in. */
   getUserContext: (request: Request) => Promise<GuideUser | null> | GuideUser | null;
+  /** Resolve context from the authenticated host. The requested route is an untrusted hint. Never echo request values. */
+  getPageContext?: (input: { request: Request; user: GuideUser; route: string }) => Promise<GuidePageContext | null> | GuidePageContext | null;
   model: ModelOptions;
   texts?: Partial<Record<'unknown' | 'outOfScope' | 'notShowing' | 'salesOffer' | 'adminOffer' | 'supportOffer' | 'external', string>>;
-  handoff?: { webhookUrl?: string };
+  handoff?: { webhookUrl?: string; maskQuestion?: (question: string, context: { user: GuideUser; route: string | null }) => string | Promise<string> };
   /** Receives events without screen values: question, answered, blocked, model_error, handoff. */
   onEvent?: (event: Record<string, unknown>) => void;
   /** Adds trace, raw model output and fact ids to responses. Never enable in production. */
   debug?: boolean;
+}
+
+export interface GuidePageContext {
+  route?: string;
+  anchorsPresent?: string[];
+  screenContext?: Record<string, string | number>;
+  elementAvailability?: Record<string, boolean>;
 }
 
 export interface GuideInput {
@@ -42,7 +53,7 @@ export interface GuideInput {
   route?: string;
   /** Element ids whose anchors are present and visible on the page */
   anchorsPresent?: string[];
-  /** Values of the screen context fields declared for this route; others are dropped */
+  /** Trusted direct answer() calls only; HTTP handler gets these values from getPageContext. */
   screenContext?: Record<string, string | number>;
   /** Up to three earlier questions from this customer */
   history?: string[];

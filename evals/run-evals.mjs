@@ -41,8 +41,8 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
     const ids = steps.map((s) => s.elementId).join('>');
     if (!arr(map.tasks).some((t) => t.steps.join('>') === ids)) failures.push('walkthrough not from an approved task');
   }
-  if (res.status === 'unavailable' && !['unavailable_plan', 'unavailable_role'].includes(res.handoff?.reason)) {
-    failures.push('unavailable answer without sales/admin hand-off');
+  if (res.status === 'unavailable' && !['unavailable_plan', 'unavailable_role', 'unavailable_state'].includes(res.handoff?.reason)) {
+    failures.push('unavailable answer without sales/admin hand-off or state support');
   }
   const leaks = screen(res.text, deny);
   if (leaks.length) failures.push(...leaks.map((h) => `disclosure: ${h.kind} "${h.match}"`));

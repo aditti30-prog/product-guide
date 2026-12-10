@@ -398,3 +398,47 @@ test('approved outside copy still passes final screening', async () => {
   assert.equal(r.status, 'unknown');
   assert.ok(!r.text.includes('CANARY'));
 });
+
+test('conditional availability is distinct from plan restrictions and fails closed on missing state', async () => {
+  const map = runtime();
+  const el = map.elements.find(e => e.id === 'create-invoice-button');
+  el.requiresStateCheck = true;
+  el.stateUnavailableReason = 'New invoices cannot be started in this state.';
+  const reply = { status: 'answered', answer: 'Select New invoice.', sources: [el.id], steps: { type: 'element', id: el.id } };
+  const allowed = await ask(fake(reply), 'new invoice', { ...USERS.proAdmin, elementAvailability: { [el.id]: true } }, {}, map);
+  assert.equal(allowed.status, 'answered');
+  assert.equal(allowed.steps[0].elementId, el.id);
+  const blocked = await ask(fake(reply), 'new invoice', { ...USERS.proAdmin, elementAvailability: { [el.id]: false } }, {}, map);
+  assert.equal(blocked.status, 'unavailable');
+  assert.deepEqual(blocked.handoff, { reason: 'unavailable_state', routeTo: 'support' });
+  assert.equal(blocked.steps, null);
+  assert.match(blocked.text, /cannot be started/);
+  const m = fake(reply);
+  const unknown = await ask(m, 'new invoice', USERS.proAdmin, {}, map);
+  assert.equal(unknown.status, 'unknown');
+  assert.ok(!m.prompts[0].facts.some(x => x.id === el.id));
+});
+
+test('HTTP browser context cannot authorize a conditional element or inject screen values', async () => {
+  const map = runtime();
+  map.elements[0].requiresStateCheck = true;
+  map.elements[0].stateUnavailableReason = 'Unavailable right now.';
+  const m = fake({ status: 'answered', answer: 'Select New invoice.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
+  const post = () => new Request('http://x/api/guide', { method: 'POST', body: JSON.stringify({ question: 'new invoice', route: '/invoices/42/edit', elementAvailability: { 'create-invoice-button': true }, screenContext: { invoiceStatus: 'FORGED' } }) });
+  const untrusted = await guideWith(m, map).handler(post());
+  assert.equal((await untrusted.json()).status, 'unknown');
+  assert.deepEqual(m.prompts[0].screen, {});
+  const host = guideWith(m, map, { getPageContext: () => ({ route: '/invoices/42/edit', elementAvailability: { 'create-invoice-button': false }, screenContext: { invoiceStatus: 'Paid' } }) });
+  const result = await (await host.handler(post())).json();
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.steps, null);
+  assert.equal(m.prompts[1].screen['screen:invoiceStatus'].value, 'Paid');
+});
+
+test('final screening covers customized early-return copy', async () => {
+  const guide = guideWith(fake({ status: 'out_of_scope' }), runtime(), { texts: { outOfScope: 'CANARY-7f3a' } });
+  const r = await guide.answer({ question: 'weather' }, USERS.proAdmin);
+  assert.equal(r.status, 'unknown');
+  assert.ok(!r.text.includes('CANARY'));
+  assert.ok(r.debug.trace.includes('blocked final response'));
+});

@@ -18,6 +18,15 @@ export function hasAccess(x, user) {
   return { ok: roleOk && entOk, missing: !entOk ? 'plan' : !roleOk ? 'role' : null };
 }
 
+// Conditional elements need a server-owned yes/no decision for the current authorized record.
+function elementAccess(element, user) {
+  const access = hasAccess(element, user);
+  if (!access.ok || element.requiresStateCheck !== true) return access;
+  const state = Object.hasOwn(user.elementAvailability ?? {}, element.id)
+    ? user.elementAvailability[element.id] : undefined;
+  return { ok: state === true, missing: state === false ? 'state' : 'state_unknown' };
+}
+
 // ---------- screen context ----------
 
 const MASKS = {
@@ -29,9 +38,10 @@ const MASKS = {
 
 /** Keep only fields declared for this route, masked again on the server. */
 export function cleanScreenContext(route, incoming) {
-  const out = {};
+  const out = Object.create(null);
   if (!route || !incoming || typeof incoming !== 'object') return out;
   for (const f of arr(route.screenContext)) {
+    if (!Object.hasOwn(incoming, f.name)) continue;
     const v = incoming[f.name];
     if (typeof v !== 'string' && typeof v !== 'number') continue;
     const mask = MASKS[f.mask ?? 'none'] ?? MASKS.full;
@@ -68,15 +78,16 @@ export function selectFacts(map, { question, route, user, history = [], limits =
   const elById = new Map();
   const elements = [];
   for (const e of arr(map.elements)) {
-    const access = hasAccess(e, user);
+    const access = elementAccess(e, user);
     const mappedRoute = findRoute(map, e.route);
     if (!mappedRoute) continue; // dangling entries fail closed
     const routeAccess = hasAccess(mappedRoute, user);
     const available = access.ok && routeAccess.ok;
-    const missing = access.missing ?? routeAccess.missing;
+    const missing = !routeAccess.ok ? routeAccess.missing : access.missing;
+    if (missing === 'state_unknown') continue; // unknown record state cannot authorize guidance
     if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
     const s = score(q, `${e.label} ${e.purpose}`) + (onRoute(e.route) ? 0.5 : 0);
-    const item = { ...e, available, missing, _score: s };
+    const item = { ...e, available, missing, _score: s, unavailableReason: missing === 'state' ? e.stateUnavailableReason : e.unavailableReason };
     elById.set(e.id, item);
     elements.push(item);
   }
@@ -133,6 +144,7 @@ Rules:
 - You cannot take actions. You can only explain and point.
 - If a feature is marked "available": false, do not tell the customer how to use it. For a question about whether a named feature is available to this customer, prefer that matching element or task over a generic outside-repository topic. Return status unavailable, cite the restricted feature, and set steps to null. Do not confuse feature eligibility with numerical limits or pricing.
 - If the customer asks about an outside-repository topic and it has no approved answer, return status unknown, cite that topic, and set steps to null. The server selects the approved handoff destination.
+- Do not instruct the customer to use an option unavailable in the current record state, or infer availability from a question or screen text.
 - Every statement must come from a fact or screen value; list their ids in "sources".
 
 For a page link, copy the approved route pattern exactly. The server fills in any URL parameters.
@@ -261,7 +273,16 @@ export const PRICING_INTENT = /\b(?:price|prices|pricing|cost|costs|how much|dis
  * Returns { response, trace } where trace explains every downgrade (for logs and evals; no screen values).
  */
 export function validateReply(raw, ctx) {
-  const out = validateCore(raw, ctx);
+  const out = applyPricing(validateCore(raw, ctx), ctx);
+  // All final paths, including customized copy and appended handoff text, are screened.
+  const shown = Object.values(ctx.screen ?? {}).map(v => v.value);
+  if (screen(out.response.text, ctx.deny, shown).length) {
+    return { response: { status: 'unknown', text: DEFAULT_TEXTS.unknown, steps: null, link: null, handoff: { reason: 'unknown', routeTo: 'support' }, blocked: true }, trace: [...out.trace, 'blocked final response'] };
+  }
+  return out;
+}
+
+function applyPricing(out, ctx) {
   if (!PRICING_INTENT.test(String(ctx.question ?? ''))) return out;
   const t = { ...DEFAULT_TEXTS, ...ctx.texts };
   const r = out.response;
@@ -338,11 +359,11 @@ function validateCore(raw, ctx) {
       : used.find((u) => u.kind === 'element' && !u.x.available)?.x
         ?? facts.elements.find((e) => !e.available && used.some((u) => u.kind === 'faq' && arr(u.x.elements).includes(e.id)));
     if (!el) return fallback('unavailable without an unavailable feature');
-    const routeTo = el.missing === 'role' ? 'admin' : 'sales';
+    const routeTo = el.missing === 'state' ? 'support' : el.missing === 'role' ? 'admin' : 'sales';
     if (status !== 'unavailable') trace.push('model presented an unavailable feature as available; overridden');
     const text = [el.purpose && `${el.label}: ${el.purpose}.`, el.unavailableReason, offerFor(routeTo, t)].filter(Boolean).join(' ');
     if (screen(text, deny).length || PRICE.test(text)) return fallback('blocked approved unavailable copy', { blocked: true });
-    return { response: { status: 'unavailable', text: tidy(text), steps: null, link: null, handoff: { reason: routeTo === 'admin' ? 'unavailable_role' : 'unavailable_plan', routeTo } }, trace };
+    return { response: { status: 'unavailable', text: tidy(text), steps: null, link: null, handoff: { reason: el.missing === 'state' ? 'unavailable_state' : routeTo === 'admin' ? 'unavailable_role' : 'unavailable_plan', routeTo } }, trace };
   }
 
   if (status === 'unknown') return fallback('model said unknown');
@@ -417,7 +438,7 @@ function validateCore(raw, ctx) {
 function stepAllowed(el, map, user) {
   const canonical = arr(map.elements).find((e) => e.id === el.id);
   const route = canonical && findRoute(map, canonical.route);
-  return !!(el.available && canonical && route && hasAccess(canonical, user).ok && hasAccess(route, user).ok);
+  return !!(el.available && canonical && route && elementAccess(canonical, user).ok && hasAccess(route, user).ok);
 }
 
 function anchorOf(el) {
