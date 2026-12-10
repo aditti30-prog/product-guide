@@ -8,6 +8,13 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 - [Live Sonnet browser run](https://github.com/aditti30-prog/product-guide/actions/runs/48442648437): FAQ passed; plan restriction failed. Actual browser output: "I can't confirm that detail here. Want me to connect you with our sales team?" This was safe but not useful enough; the expected Pro plan restriction was missing. Raw model sources are not in the artifact, so the exact selection error is unconfirmed.
 - Sonnet model connector comparison: direct caller 26/26, SDK 18/26 successful. Retain direct caller; use CopilotKit custom agent, not its autonomous agent. No full quality or security certification from these tests.
 
+## Engineering acceptance standard
+
+- Diagnose the root cause and define the invariant before choosing a fix. Trace dependencies across skill instructions, schema, compiler, server, transport, browser, evals and documentation; change only affected layers.
+- Preserve agreed product behavior and security boundaries. Test normal behavior, invalid and missing inputs, mixed restrictions, transitions, provider failures and regressions—not just the motivating example. No new dependency without demonstrated need.
+- Verify the exact revision with Node 18/22 regressions and affected browser/integration tests. Use bounded real-model tests for provider contracts; never turn paid tests into an automatic routine. A safe fallback is not an answer-quality pass. Distinguish test evidence from assumptions and release readiness.
+- For future engineering changes, use a reviewable candidate branch and merge only when required checks pass. Document migration/compatibility changes and any remaining independent evidence before marking a milestone complete.
+
 ## Milestones and exit criteria
 
 | Priority | Work | Exit criteria |
@@ -26,9 +33,15 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 
 Documentation consolidated after the architecture review: one root README, canonical specification, roadmap, historical log, integration and evaluations guides. Sales offers for why/when remain unchanged pending an explicit product decision. Editable knowledge authoring is deferred until pilot feedback warrants it.
 
-Consolidated regression verification: 64/64 on Node 18 and 22, and 7/7 scripted browser tests passed. Live model confirmation on the consolidated implementation is pending.
+Latest verified code at `a9c0b73`: [81/81 regression tests on Node 18/22](https://github.com/aditti30-prog/product-guide/actions/runs/48525940153) and [scripted browser suite](https://github.com/aditti30-prog/product-guide/actions/runs/48525939336). [Live Sonnet run at 2fa50a8](https://github.com/aditti30-prog/product-guide/actions/runs/48526107303): 2/2 passed (grounded FAQ and Pro-plan restriction), zero reported provider errors. Its code is the same as a9c0b73; only the one-time workflow trigger differs.
 
 
-P0: distinguish feature eligibility from generic limits in model instructions; expose approved unavailable explanation to model for eligible disclosure only; route unknown replies with validated external citations; prefer cited locked feature over generic external topic; screen fixed approved text. Add regression cases. This does not guarantee the model always cites the correct topic. Live confirmation pending. P1 remains pending: the demo is intentionally synthetic and fixed-context.
+P0 live root cause: the [diagnostic run](https://github.com/aditti30-prog/product-guide/actions/runs/48524322225) captured HTTP 400 for both questions. [Anthropic documents](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide) that Sonnet 5.5 rejects forced tools. The caller now chooses a supported reply format explicitly and distinguishes refusals, truncation, malformed provider responses and HTTP errors; the eval harness counts provider failures as incomplete. No question-specific workaround. The two-question smoke passed; broader independent live quality evaluation is outstanding.
+
+P1 implementation: conditional availability is carried through discovery, schema, compilation, server-owned record context, retrieval, response validation and deterministic evals. The synthetic browser differentiates paid vs unpaid records for the same user and checks duplicate/disabled targets. Active-highlight invalidation is covered by a new regression. This does not establish real host multi-tenant isolation or complete multi-step/modal/tab integration.
+
+Security/compiler improvements: source-scoped displayed facts replace global exceptions; approval pins reviewed artifacts and resolvable evidence; final text and labels are screened; known unavailable action-label prose is checked; HTTP browser values cannot authorize record state; hand-off question omitted unless host masks it. These are deterministic improvements, not semantic claim-support proof. Unknown or unresolved source coverage and complete host integration still need independent validation.
+
+P2 retrieval: reviewed alternate question forms on elements and tasks address vocabulary mismatch without a new retrieval engine. Named record scenarios, cited/supplied IDs, model-error coverage and false-fallback counts support evaluation. Independent reference inventory, claim labels, full live matrix, cost/quality baseline and usability study have not been completed. No automatic sales-routing change or editable authoring UI.
 
 Do not run the paid suite on every push. Use scripted tests by default; target the smallest necessary live cases after offline checks. Never expose the test key to the browser or dependency installation.

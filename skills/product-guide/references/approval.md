@@ -1,6 +1,6 @@
 # Review and approval
 
-`product-map.json` is the setup-time source of product facts. After approval it is stripped into `runtime-map.json`. The guide may compose plain-language replies only from approved facts and declared, masked screen context, as specified in §5. The owner approves customer-facing source wording; not every possible model-composed reply. Links, highlights and outside-topic routing are constrained to approved entries. The current approval records the map's exact hash; any map edit needs fresh approval. A complete approval manifest and independent claim-support checks remain release requirements.
+`product-map.json` is the setup-time source of product facts. After approval it is stripped into `runtime-map.json`. The guide may compose plain-language replies only from approved facts and declared, masked screen context, as specified in §5. The owner approves customer-facing source wording; not every possible model-composed reply. Links, highlights and outside-topic routing are constrained to approved entries. Approval records the exact map hash and a manifest of reviewed artifacts (tests, review files, denylist, anchor patch, configuration) plus resolvable cited source hashes. Changing any pinned input requires fresh approval. Missing or unresolved evidence remains an explicit review issue; the manifest does not certify completeness or semantic correctness. Independent claim-support checks remain release requirements.
 
 The owner reviews three files, each with one job.
 
@@ -51,4 +51,4 @@ Reply "approved", with any changes. Anything not changed is accepted as proposed
 - Apply the owner's edits to `product-map.json`, add entries for accepted test fixes, re-check the affected cases, then run validate, scan, `check-tests.mjs --record` and `render.mjs`.
 - Each outside topic needs an explicit decision; set `acknowledged: true` only on the owner's instruction.
 - Approval is explicit ("approved", "ship it"). A partial review or silence is not approval.
-- On approval, run `scripts/approve.mjs`. It refuses an invalid map, blocked text, unacknowledged topics, or missing or stale tests, and records the hash, reviewer and test counts in `approval-record.json`.
+- On approval, run `scripts/approve.mjs`. It refuses an invalid map, blocked text, unacknowledged topics, or missing or stale tests, and records the hash manifest, reviewer and test counts in `approval-record.json`.

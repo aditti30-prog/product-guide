@@ -81,3 +81,22 @@ test('duplicate target fails closed when customer requests highlight', async ({ 
   await expect(page.locator('.pg-highlight')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
 });
+
+test('an active highlight is revoked across changing visibility and route states', async ({ page }) => {
+  test.setTimeout(90000);
+  const changes = [
+    el => { el.disabled = true; },
+    el => { el.parentElement.style.opacity = '0'; },
+    el => { el.parentElement.append(el.cloneNode(true)); },
+    el => { el.remove(); },
+    el => { el.ownerDocument.defaultView.history.pushState(null, '', '/invoices/42/edit'); el.ownerDocument.defaultView.dispatchEvent(new PopStateEvent('popstate')); },
+  ];
+  for (const change of changes) {
+    await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+    const target = page.getByTestId('new-invoice');
+    await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+    await expect(target).toHaveClass(/pg-highlight/);
+    await target.evaluate(change);
+    await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  }
+});

@@ -4,6 +4,17 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Contract and boundary hardening — 2026-12-10
+
+- Root cause: live Sonnet requests rejected with HTTP 400 (48524322225); Anthropic's migration guide explicitly disallows forced tool choice for Sonnet 5.5. Use native JSON schema by default for Anthropic, explicit supported legacy formats for other endpoints; test refusals, truncation, duplicate/unknown/missing tools and HTTP errors. Keep the one-call contract. Bounded live run 48526107303 passed both cases.
+- Conditional elements: schema, evidence and approved state explanation; verified host context, exact route/role/entitlement/state checks, synthetic record-specific browser guidance and independent eval scenario selection. Missing/malformed state fails closed.
+- Disclosure scope: replace global shown-fact exceptions with per-source exact proof matches, check every price and final response labels, guard exact unavailable action mentions. Hash reviewed artifacts and resolvable source evidence in approval; legacy approval records/denylists must be regenerated. No semantic correctness guarantee.
+- Masked hand-off: omit raw question unless the host supplies explicit masking; use route pattern rather than record path. Operational logs do not repeat provider bodies or arbitrary model source IDs.
+- Retrieval/evals: reviewed alternate customer-language questions on tasks/elements, supplied/cited IDs, provider-failure coverage and false-fallback reporting. Preserve existing sales policy and independent-review requirements.
+- Verified at a9c0b73: 81/81 Node regression tests (18 and 22) and nine scripted browser tests; two live tests passed at workflow-only 2fa50a8. Additional active-highlight revalidation is covered by a new browser regression; verify the final candidate before claiming its result. Actual host auth and full independent release validation remain open.
+
+---
+
 ## Documentation reconciliation — 2026-12-10
 
 **Input:** owner-approved review of the consolidated implementation. Retain existing product requirements and release scope. Consolidate the five READMEs into one, with [integration](../integration.md) and [evaluation](../evaluations.md) guides. Align §6 and §11 with the synthetic CopilotKit implementation and correct the approval wording: model-composed replies use approved facts and declared screen context; approval applies to the source text, not every possible composed reply. Update the pilot pin to tested PR #12 merge. Record outstanding entity-state, semantic support, screen trust, masking and approval-manifest gaps in the roadmap. No runtime code or sales-routing policy changed.

@@ -32,11 +32,40 @@ export function findVisibleTarget(id, path, root = document) {
   const el = matches[0];
   if (el.matches(':disabled,[aria-disabled="true"]') || el.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')) return null;
   const style = el.ownerDocument.defaultView.getComputedStyle(el);
+  // Opacity is not inherited; an invisible ancestor can still win hit testing.
+  for (let parent = el; parent; parent = parent.parentElement) {
+    if (Number(el.ownerDocument.defaultView.getComputedStyle(parent).opacity) === 0) return null;
+  }
   if (!el.getClientRects().length || style.visibility !== 'visible' || style.display === 'none' || style.opacity === '0' || style.pointerEvents === 'none') return null;
   const rect = el.getBoundingClientRect();
   const win = el.ownerDocument.defaultView;
   const x = Math.max(0, Math.min(win.innerWidth - 1, rect.left + rect.width / 2));
   const y = Math.max(0, Math.min(win.innerHeight - 1, rect.top + rect.height / 2));
-  if (rect.width <= 0 || rect.height <= 0 || !el.contains(el.ownerDocument.elementFromPoint(x,y))) return null;
+  if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= win.innerWidth || rect.top >= win.innerHeight || !el.contains(el.ownerDocument.elementFromPoint(x,y))) return null;
   return el;
+}
+
+/** Revoke a highlight if the same target stops being visible on the same page.
+ * Observe only while a highlight is active; never change application state. */
+export function watchHighlight(id, path, target, onInvalid) {
+  const doc = target.ownerDocument, win = doc.defaultView;
+  let stopped = false;
+  const events = ['scroll','resize','popstate','transitionend','animationend'];
+  const observer = new win.MutationObserver(check);
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    observer.disconnect();
+    for (const event of events) win.removeEventListener(event, check, true);
+  }
+  function check() {
+    if (stopped) return;
+    if (win.location.pathname !== path || findVisibleTarget(id, path, doc) !== target) {
+      stop();
+      onInvalid();
+    }
+  }
+  observer.observe(doc.documentElement,{subtree:true,childList:true,attributes:true});
+  for (const event of events) win.addEventListener(event,check,true);
+  return stop;
 }

@@ -15,11 +15,11 @@ Do not grant deployment, production database, or unrestricted write permissions.
 
 ## 2. Install
 
-In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below is the merged PR #12 version, whose consolidation candidate passed 64 Node regression tests on Node 18 and 22 and seven scripted browser tests. The pilot remains static discovery only; no live runtime key is needed.
+In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below includes conditional-availability, approval-manifest and source-scoped disclosure changes. It passed 81 regression tests on Node 18 and 22 and nine scripted browser tests. A subsequent workflow-only revision passed both live Sonnet smoke cases. The pilot remains static discovery only; no live runtime key is needed.
 
 ```bash
 git clone https://github.com/aditti30-prog/product-guide.git /tmp/product-guide-pilot
-git -C /tmp/product-guide-pilot checkout b006f66f357e7a8c737d56afeecbeae0e740fe76
+git -C /tmp/product-guide-pilot checkout a9c0b735ba6aad507552c573fc8f6882ff3771a1
 git -C /tmp/product-guide-pilot rev-parse HEAD
 
 cd /path/to/your-saas

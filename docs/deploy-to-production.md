@@ -52,7 +52,7 @@ Approve; `approval-record.json` is written. Nothing changes in your codebase bef
 
 The agent opens one PR: the widget in your layout, one server endpoint, the approved anchor attributes, configuration, and a build step that produces `runtime-map.json`. You write two functions:
 - `getUserContext(req)`: role and plan from your session
-- `getScreenContext(route)`: the approved on-screen values for that page
+- `getPageContext({ request, user, route })`: the authorized record, pathname, verified route parameters, approved masked visible values and explicit conditional-element availability. Never echo browser claims. Configure runtime thread authorization and an explicit hand-off masking callback. See [integration](integration.md).
 
 ## 4. Evaluate locally (developer runs, PM reviews)
 
