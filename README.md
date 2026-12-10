@@ -1,30 +1,33 @@
 # Product Guide
 
-An open-source, read-only, in-app guide for SaaS products. Customers ask "how do I…?" on any screen and get pointed to the right page, button or workflow, or told what their screen means, without opening a help tab or calling sales.
+An open-source coding-agent skill that turns a SaaS codebase into a **draft product map and customer-facing FAQ knowledge base** for human review. The map describes screens, features, workflows, permissions and what the product displays; the knowledge base is written for customers, not engineers.
 
-What makes it different from a docs chatbot: a coding-agent skill reads your codebase and builds a **reviewed product map and FAQ knowledge base**, and every answer is checked against it. The guide never points at a button that isn't there, never shows a feature as available to someone who can't use it, and never reveals internal logic.
+The longer-term goal is a read-only, in-app guide that helps customers find the right page, button or workflow and understand their screen. The existing development server retrieves approved facts and checks model replies with deterministic rules. Those checks are not proof of complete discovery, factual correctness, live element visibility or non-disclosure.
 
-> **Status:** early. Here now: the setup skill (map, knowledge base, outside-repository list, question tests, review, approval and build), the [server handler](packages/server/README.md) and the [eval harness](evals/README.md). The browser widget comes next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
+> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](packages/server/README.md) and [eval harness](evals/README.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
+
+**Start here:** [External pilot quick-start](docs/pilot/quick-start.md) · [Pilot feedback template](docs/pilot/feedback-template.md).
 
 ## What the skill produces
 
-Run it inside your app's repository with a coding agent that supports skills. It edits no application code and writes to `product-guide/`:
+Run it inside your app's repository with a coding agent that supports skills. The skill instructs the agent not to edit application code and to write outputs to `product-guide/`. Use a clean development copy and check the resulting diff:
 
 | File | What it is |
 |---|---|
-| `product-map.json` | The guide's only source: routes, elements, step sequences, screen context fields, FAQ entries, outside-repository items |
+| `product-map.json` | Draft source of product knowledge: routes, elements, step sequences, screen context fields, FAQ entries, outside-repository items |
 | `decisions.md` | The one file you sign off: test failures, topics the code can't answer, guessed answers, visibility calls, product issues |
-| `tests.json`, `test-report.md` | Realistic customer questions graded against the map, and the results |
+| `tests.json`, `test-report.md` | Customer questions graded by the map-authoring agent; independent review is required |
 | `map.html` | A read-only, searchable view of the whole map. Edits go into the JSON |
-| `proposed-anchors.patch` | Stable `data-guide-id` attributes it suggests, not applied |
+| `proposed-anchors.patch` | Proposed stable `data-guide-id` attributes, if needed; not applied |
+| `denylist-extra.json` | Internal terms and canaries for screening; keep private |
 | `approval-record.json` | Written only when you approve |
 | `runtime-map.json`, `denylist.json` | Built after approval; what the guide's server will use |
 
-No help docs? Fine: the FAQ knowledge base is generated from your code and UI text, written as outcomes ("Flagged means the report needs your attention"), never as mechanism (no thresholds, formulas or internal names).
+Existing help docs are optional. The skill drafts FAQ entries from code and UI text, with evidence references and observed/inferred/unknown status. It is designed to describe customer-visible outcomes rather than proprietary mechanisms. Static inspection and text screening can miss context or sensitive details; the owner must verify the result.
 
 ## Install the skill
 
-Copy `skills/product-guide/` into your agent's skills folder (for Claude Code: `~/.claude/skills/` or your project's `.claude/skills/`), then ask the agent to set up Product Guide for your app.
+Follow the [external pilot quick-start](docs/pilot/quick-start.md) for copy-and-paste installation, an exact discovery prompt, review checklist and sharing restrictions. The initial pilot stops at the draft and decision sheet; do not approve or integrate automatically.
 
 ## Scripts
 
@@ -44,7 +47,7 @@ node scripts/build.mjs <repo>/product-guide
 ## Server and evals
 
 - [`packages/server`](packages/server/README.md): one handler for your backend. Picks approved facts, makes one model call (Anthropic or any OpenAI-compatible endpoint), and checks the reply with rules before the customer sees it.
-- [`evals`](evals/README.md): runs your graded questions and 52 generic attack prompts through the server as each test account; release gates are pass/fail.
+- [`evals`](evals/README.md): runs your graded questions and 52 generic attack prompts through the server as each test account; reports deterministic gate checks separately from overall release readiness.
 
 ## Develop
 
@@ -55,7 +58,8 @@ npm test   # node --test
 ## Docs
 
 - [Specification](docs/spec/product-guide-build-spec.md) and [change log](docs/spec/CHANGES.md)
-- [Deploying to production](docs/deploy-to-production.md)
+- [External pilot quick-start](docs/pilot/quick-start.md) and [feedback template](docs/pilot/feedback-template.md)
+- [Deploying to production (planned rollout guidance, not a release announcement)](docs/deploy-to-production.md)
 
 ## License
 

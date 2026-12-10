@@ -4,6 +4,17 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## External discovery pilot — 2026-12-10
+
+**Input:** owner request to prepare the skill for external SaaS testing after PR #7 merged.
+
+- Added an exact, versioned installation and discovery quick-start, with authorized code access, no source changes or automatic approval, expected review artifacts and explicit stopping point.
+- Updated README claims to distinguish implemented checks and intended behavior from unverified guarantees; marked production deployment as out of scope for this pilot.
+- Added a private-by-default feedback template covering discovery, evidence, permissions, FAQ quality, leakage, effort and an optional matched unassisted-agent baseline. Report reviewed counts and denominators, not self-graded results as proof.
+- Documentation only; no skill, server, dependency or workflow behavior changes. External execution and integration validation remain unverified.
+
+---
+
 ## PR #7 review fixes — 2026-12-10
 
 **Input:** ChatGPT review of PR #7 (fb2902b). Five inline findings; four accepted, one partly.
