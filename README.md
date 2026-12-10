@@ -4,6 +4,10 @@ An open-source coding-agent skill that turns a SaaS codebase into a **draft prod
 
 The longer-term goal is a read-only, in-app guide that helps customers find the right page, button or workflow and understand their screen. The existing development server retrieves approved facts and checks model replies with deterministic rules. Those checks are not proof of complete discovery, factual correctness, live element visibility or non-disclosure.
 
+[![Watch the 23-second Product Guide concept video: a customer asks how to set up a recurring invoice, and the guide answers in the page and highlights the real buttons](docs/media/product-guide-demo-poster.jpg)](docs/media/product-guide-demo.mp4)
+
+*Concept video (23 s). The in-app chat and button highlights show the planned browser widget; today the repository ships the setup skill, the server handler and the eval harness.*
+
 > **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](packages/server/README.md) and [eval harness](evals/README.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
 
 **Start here:** [External pilot quick-start](docs/pilot/quick-start.md) · [Pilot feedback template](docs/pilot/feedback-template.md).
