@@ -22,7 +22,7 @@ export function makeModelCaller(model) {
       const res = await fetch(`${base}/v1/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': model.apiKey ?? '', 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: model.name, max_tokens: 600, temperature: 0, system, messages: [{ role: 'user', content: user }] }),
+        body: JSON.stringify({ model: model.name, max_tokens: 600, system, messages: [{ role: 'user', content: user }] }),
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`model call failed: HTTP ${res.status}`);

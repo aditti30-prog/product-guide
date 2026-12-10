@@ -61,6 +61,25 @@ test('SDK caller uses one buffered generation and returns only structured output
   const raw = await model.call({ system: 'system', user: 'question' });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].maxRetries, 0);
+  assert.ok(!('temperature' in calls[0]));
   assert.equal(JSON.parse(raw).answer, 'Safe answer.');
   assert.ok(!raw.includes('RAW'));
+});
+
+test('Anthropic caller omits deprecated sampling parameters for Haiku 5.5', async (t) => {
+  const { makeModelCaller } = await import('../../packages/server/src/model.mjs');
+  const seen = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"status":"unknown"}' }] }));
+  };
+  try {
+    const call = makeModelCaller({ provider: 'anthropic', name: 'claude-haiku-5-5', apiKey: 'test-only' });
+    await call({ system: 'system', user: 'question' });
+    assert.equal(seen.length, 1);
+    for (const key of ['temperature', 'top_p', 'top_k']) assert.ok(!(key in seen[0]), key);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

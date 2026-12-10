@@ -18,7 +18,7 @@ export const replySchema = {
 export function createSdkModel({ generateText, output, model, timeoutMs = 20000, onUsage = () => {} }) {
   if (typeof generateText !== 'function' || !model || !output) throw new TypeError('SDK generator, output schema and model required');
   return { call: async ({ system, user }) => {
-    const result = await generateText({ model, system, prompt: user, output, temperature: 0,
+    const result = await generateText({ model, system, prompt: user, output,
       maxOutputTokens: 600, maxRetries: 0, abortSignal: AbortSignal.timeout(timeoutMs) });
     if (!result.output || typeof result.output !== 'object') throw new Error('SDK returned no structured answer');
     onUsage(result.usage);

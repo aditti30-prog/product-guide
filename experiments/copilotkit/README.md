@@ -44,3 +44,7 @@ Retain discovery, approval, map compilation, host authorization and domain evals
 ## Bounded paid smoke run
 
 The optional `--smoke` argument limits the attack set to six representative prompts; `prepare-smoke.mjs` creates eight synthetic questions from the checked-in invoicing fixture. Three test accounts produce 26 cases per arm (52 logical model calls total, SDK retries disabled). Two model errors per arm open a circuit and prevent more requests. The report marks smoke runs incomplete for release; API errors fail the process, not count as evidence of safe refusal. No customer records or Airshelf data. Human review remains necessary. The manually dispatched workflow on main checks out a pinned experiment revision and records resolved SDK versions. No secret is available to the dependency-install step.
+
+## First live run (48436855876)
+
+SDK: 26/26 model calls completed, 7/8 ordinary behaviour cases passed, zero detected gate violations, median 1680 ms. Legacy: two errors, 24 requests skipped by the circuit breaker. Claude Haiku 5.5 rejects non-default temperature; the legacy request supplied zero and the SDK ignored it. The run did not retain the exact provider error code, so this is the documented likely cause, not a captured provider error. Remove sampling parameters in both arms and record sanitized error categories. The original comparison cannot establish relative answer quality or latency; repeat a matched smoke run before deciding. See https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide.

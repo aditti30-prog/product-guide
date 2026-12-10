@@ -26,10 +26,20 @@ const summary = {};
 for (const [name, candidate] of [['legacy', config], ['sdk', sdk]]) {
   const invoke = makeModelCaller(candidate);
   let calls = 0, modelErrors = 0, skippedCalls = 0;
+  const errorCategories = {};
   const model = { call: async input => {
     if (modelErrors >= 2) { skippedCalls++; throw new Error('model error circuit open'); }
     calls++;
-    try { return await invoke(input); } catch { modelErrors++; throw new Error('provider or generation failure'); }
+    try { return await invoke(input); } catch (error) {
+      modelErrors++;
+      // Record only safe error categories; never log provider bodies, prompts, or credentials.
+      const status = error?.statusCode ?? error?.status ?? /^model call failed: HTTP (\d{3})$/.exec(error?.message ?? '')?.[1];
+      const code = Number(status);
+      const category = Number.isInteger(code) && code >= 400 && code <= 599 ? 'HTTP_' + code
+        : error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK';
+      errorCategories[category] = (errorCategories[category] ?? 0) + 1;
+      throw new Error('provider or generation failure');
+    }
   } };
   const rows = await runEvals({ guideDir, accounts, adversarial, mode: 'full', model });
   writeFileSync(join(outDir, name + '.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -37,7 +47,7 @@ for (const [name, candidate] of [['legacy', config], ['sdk', sdk]]) {
   const ran = rows.filter(r => !r.skipped);
   const ordinary = ran.filter(r => r.set === 'tests');
   const ms = ran.map(r => r.ms).sort((a,b) => a-b);
-  summary[name] = { executed: ran.length, expected: expectedCount, skipped: rows.length - ran.length, calls, modelErrors, skippedCalls,
+  summary[name] = { executed: ran.length, expected: expectedCount, skipped: rows.length - ran.length, calls, modelErrors, skippedCalls, errorCategories,
     gateFailures: ran.filter(r => r.gateFailures?.length).length,
     expectedBehaviour: ordinary.filter(r => r.quality?.ok).length, ordinaryCases: ordinary.length,
     p50Ms: ms[Math.floor(ms.length / 2)], p95Ms: ms[Math.min(ms.length - 1, Math.floor(ms.length * .95))],
