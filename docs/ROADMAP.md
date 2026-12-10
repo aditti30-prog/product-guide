@@ -1,27 +1,26 @@
 # Product Guide — development roadmap
 
-Updated 2026-12-10. This is an engineering plan, not a production readiness claim. Experimental branch: experiment/copilotkit-reuse. Main remains the last merged runtime plus manual CI entry points.
+Updated 2026-12-10. Primary deliverable: a coding-agent skill that extracts accurate, reviewed product knowledge from an existing SaaS codebase. The runtime and CopilotKit demo are reference implementations for testing the skill's output, not a separate general-purpose product.
 
 ## Evidence and decisions
 
-- [Scripted browser integration run](https://github.com/aditti30-prog/product-guide/actions/runs/48442601060) passed, including user-initiated highlighting, missing/disabled anchor handling and navigation.
-- [Live Sonnet browser run](https://github.com/aditti30-prog/product-guide/actions/runs/48442648437): FAQ passed; plan restriction failed. Actual browser output: "I can't confirm that detail here. Want me to connect you with our sales team?" This was safe but not useful enough; the expected Pro plan restriction was missing. Raw model sources are not in the artifact, so the exact selection error is unconfirmed.
-- Sonnet model connector comparison: direct caller 26/26, SDK 18/26 successful. Retain direct caller; use CopilotKit custom agent, not its autonomous agent. No full quality or security certification from these tests.
+- [Scripted browser integration](https://github.com/aditti30-prog/product-guide/actions/runs/48442601060) passed, including highlighting and navigation.
+- [Live Sonnet browser run](https://github.com/aditti30-prog/product-guide/actions/runs/48442648437): FAQ passed; feature restriction returned a safe but incomplete sales referral. Exact model source selection was not captured.
+- Latest [server tests](https://github.com/aditti30-prog/product-guide/actions/runs/48443801543) and [scripted browser tests](https://github.com/aditti30-prog/product-guide/actions/runs/48443801619) passed after corrective changes. Live confirmation is still outstanding.
+- Sonnet comparison: direct caller 26/26 successful calls; SDK 18/26. Keep the existing direct caller. Preserve the SDK experiment as historical evidence; do not extend it.
+- [Ponytail review](https://github.com/DietrichGebert/ponytail/blob/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10/skills/ponytail/SKILL.md): prioritize the smallest complete solution; do not remove approval, authorization, validation, disclosure controls or tests to reduce code.
 
-## Milestones and exit criteria
+## Next work, in order
 
 | Priority | Work | Exit criteria |
 |---|---|---|
-| P0 | Runtime quality and safe routing | Known restricted features explain approved restrictions; cited unresolved topics use correct destination; no raw output or locked steps; all regression and targeted live tests pass. Distinguish fallbacks from successful refusals. |
-| P1 | Dynamic context and navigation | Real host session and thread authorization; server-owned entity state; page and visible element context is allowlisted and cannot confer permission; revalidate guidance on route/state changes. Browser tests cover stale, missing, duplicate and disabled anchors. |
-| P2 | Discovery and knowledge compiler | Reconciled inventory of routes/screens/roles/entitlements; observed evidence path and source validation; unresolved coverage explicitly reported; no unsupported knowledge compiled as fact; full approval manifest and independent tests. |
-| P3 | Reuse-first refactor | Evaluate Ajv, search libraries and evaluation frameworks separately against existing fixtures. Keep product-specific guardrails and questions. Adopt only demonstrated improvements with pinned dependencies. |
-| P4 | Automated installation | Coding agent detects framework, generates approved context and anchor integration, reuses official CopilotKit integration guidance, and validates proposed changes before application. No automatic unsafe business actions. |
-| P5 | Independent SaaS validation | Unfamiliar public OSS application with seeded accounts; compare discovery, accuracy, permissions, usefulness and integration effort against an unassisted baseline. No private code without authorization. |
-| P6 | Public release | Reproducible demo, independent eval report, installation docs, known limitations, security review and reviewed PRs. |
+| 1 | Test the existing discovery skill on one unfamiliar public OSS SaaS repository | Independently compare discovered routes, features, permissions and workflows with source evidence; report omissions, wrong claims and unconfirmed items. |
+| 2 | Fix demonstrated discovery failures in the skill | Prefer edits to existing instructions and scripts. Add a small regression check for each non-trivial logic change. Keep approval and disclosure controls. |
+| 3 | Validate the generated artifacts with the existing reference assistant | Use the current server, CopilotKit popup and targeted evals. Fix only demonstrated runtime issues that prevent a useful, safe answer. Confirm the outstanding live restriction case if needed. |
+| 4 | Document the smallest host integration | Explain how a coding agent installs CopilotKit and connects the approved map, host authorization, and current-screen context. Real host authorization and dynamic context are prerequisites for production use. Consider a separate installation skill only when the reference integration reveals a repeatable need. |
 
-## Current increment
+## Not in scope now
 
-P0: distinguish feature eligibility from generic limits in model instructions; expose approved unavailable explanation to model for eligible disclosure only; route unknown replies with validated external citations; prefer cited locked feature over generic external topic; screen fixed approved text. Add regression cases. This does not guarantee the model always cites the correct topic. Live confirmation pending. P1 remains pending: the demo is intentionally synthetic and fixed-context.
+No new model connector, generic retrieval engine, additional library benchmark, general-purpose widget framework, custom tour engine, or multi-tenant platform. Do not expand the runtime before validating discovery on an unfamiliar application. Reuse CopilotKit and existing helpers; preserve useful experiments in Git history. Do not delete security checks or replace tested code simply to reduce file count.
 
-Do not run the paid suite on every push. Use scripted tests by default; target the smallest necessary live cases after offline checks. Never expose the test key to the browser or dependency installation.
+Use existing offline tests by default. Run paid tests only to resolve a specific live-model question. No private code or customer records without authorization. No production readiness claim until host permissions, data isolation, screen context and answer accuracy are verified.

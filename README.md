@@ -4,7 +4,7 @@ An open-source, read-only, in-app guide for SaaS products. Customers ask "how do
 
 What makes it different from a docs chatbot: a coding-agent skill reads your codebase and builds a **reviewed product map and FAQ knowledge base**, and every answer is checked against it. The guide never points at a button that isn't there, never shows a feature as available to someone who can't use it, and never reveals internal logic.
 
-> **Status:** early. Here now: the setup skill (map, knowledge base, outside-repository list, question tests, review, approval and build), the [server handler](packages/server/README.md) and the [eval harness](evals/README.md). The browser widget comes next. See [`docs/spec`](docs/spec/product-guide-build-spec.md).
+> **Status:** early. The primary deliverable is the coding-agent [setup skill](skills/product-guide/SKILL.md), which extracts and validates product knowledge from a SaaS repository. The [server handler](packages/server/README.md), [eval harness](evals/README.md) and [CopilotKit demo](experiments/copilotkit/demo/README.md) are reference implementations, not a commitment to maintain a general assistant framework. See the [roadmap](docs/ROADMAP.md).
 
 ## What the skill produces
 
