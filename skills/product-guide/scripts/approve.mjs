@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execSync } from 'node:child_process';
-import { loadJson, loadJsonIfExists, validate, sha256File, printList, deriveDenylist, scanMap, repoRootOf } from './lib.mjs';
+import { loadJson, loadJsonIfExists, validate, sha256File, printList, deriveDenylist, blockedScanMessages, repoRootOf } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -39,9 +39,7 @@ if (tests.mapSha256 !== sha256File(mapPath)) {
 }
 
 const deny = deriveDenylist(map, loadJsonIfExists(join(dir, 'denylist-extra.json'), {}));
-const blocked = scanMap(map, deny, { repoRoot: repoRootOf(resolve(dir)) })
-  .filter((f) => f.status === 'block')
-  .map((f) => `${f.where}: ${f.kind} "${f.match}"`);
+const blocked = blockedScanMessages(map, deny, repoRootOf(resolve(dir)));
 if (blocked.length) {
   printList('Cannot approve: customer text contains blocked content (run scan.mjs for details)', blocked);
   process.exit(1);

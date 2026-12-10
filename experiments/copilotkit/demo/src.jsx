@@ -1,0 +1,58 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CopilotKit, CopilotPopup, useAgent } from '@copilotkit/react-core/v2';
+import '@copilotkit/react-core/v2/styles.css';
+import './style.css';
+import { findVisibleTarget, safeNavigation } from './guidance.mjs';
+
+function Guidance() {
+  const { agent } = useAgent({ agentId: 'default' });
+  const [guidance, setGuidance] = useState(null);
+  const [notice, setNotice] = useState('');
+  const active = useRef(null);
+  const clear = () => { active.current?.classList.remove('pg-highlight'); active.current = null; };
+  useEffect(() => {
+    if (!agent) return;
+    const sub = agent.subscribe({
+      onRunStartedEvent: () => { clear(); setGuidance(null); setNotice(''); },
+      onCustomEvent: ({ event }) => {
+        if (event.name === 'product-guide.guidance') setGuidance(event.value);
+      },
+      onRunFailed: () => { clear(); setGuidance(null); },
+    });
+    return () => { sub.unsubscribe(); clear(); };
+  }, [agent]);
+  function highlight(id) {
+    clear();
+    const el = findVisibleTarget(id, window.location.pathname);
+    if (!el) { setNotice('That option is not visible or available on this screen.'); return; }
+    el.classList.add('pg-highlight');
+    active.current = el;
+    setNotice('Highlighted on this page. No action was taken.');
+  }
+  if (!guidance) return null;
+  const path = safeNavigation(guidance.navigation?.path);
+  return <aside className="guide-actions" aria-label="Product Guide suggestions">
+    <strong>Product Guide suggestions</strong>
+    {Array.isArray(guidance.highlights) && guidance.highlights.map((item, i) =>
+      <button key={i} onClick={() => highlight(item.id)}>Show me where: {item.label}</button>)}
+    {path && <a href={path}>Open {guidance.navigation.label}</a>}
+    <button onClick={() => { clear(); setGuidance(null); setNotice(''); }}>Dismiss guidance</button>
+    <p role="status">{notice}</p>
+  </aside>;
+}
+function App() {
+  const editing = window.location.pathname === '/invoices/42/edit';
+  return <CopilotKit runtimeUrl="/api/copilotkit" agent="default" useSingleEndpoint={false}>
+    <main>
+      <p className="eyebrow">PRODUCT GUIDE / SYNTHETIC DEMO</p>
+      <header><div><h1>{editing ? 'Edit invoice' : 'Invoices'}</h1><p>Basic plan · Member role · Sample data only</p></div>{!editing && <button data-testid="new-invoice" type="button" onClick={() => { /* synthetic app: no data mutation */ }}>New invoice</button>}</header>
+      <section aria-label="Sample invoices"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Status</th></tr></thead><tbody><tr><td>INV-001</td><td>Example Co.</td><td><span className="status">Overdue</span></td></tr><tr><td>INV-002</td><td>Sample Ltd.</td><td>Paid</td></tr></tbody></table></section>
+      <p className="note">The assistant is read-only. Guidance highlights a visible option or offers a reviewed link; you choose what to do.</p>
+      <Guidance />
+    </main>
+    <CopilotPopup agentId="default" defaultOpen={true} labels={{ chatInputPlaceholder: 'Ask Product Guide...' }} />
+  </CopilotKit>;
+}
+if (window.location.pathname === '/') window.history.replaceState(null, '', '/invoices');
+createRoot(document.getElementById('root')).render(<App />);

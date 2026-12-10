@@ -286,6 +286,11 @@ export function scanMap(map, deny, { all = false, repoRoot = null } = {}) {
   return findings;
 }
 
+export function blockedScanMessages(map, deny, repoRoot) {
+  return scanMap(map, deny, { repoRoot }).filter((f) => f.status === 'block')
+    .map((f) => `${f.where}: ${f.kind} "${f.match}"`);
+}
+
 export const repoRootOf = (productGuideDir) => join(productGuideDir, '..');
 
 // ---------- runtime map ----------

@@ -1,0 +1,85 @@
+// Synthetic single-user demo only. Do not deploy or expose this server to a network.
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { readFileSync } from 'node:fs';
+import { HttpAgent } from '@ag-ui/client';
+import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from '@copilotkit/runtime/v2';
+import { makeModelCaller } from '../../../packages/server/src/model.mjs';
+import { createGuide } from '../../../packages/server/src/index.mjs';
+import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
+import { createAgUiHandler } from '../ag-ui.mjs';
+import { projectDemoGuidance } from './guidance.mjs';
+
+const base = 'http://127.0.0.1:8200';
+const token = randomBytes(32).toString('hex');
+const fixture = new URL('../../../test/fixtures/invoicing/product-guide/', import.meta.url);
+const source = JSON.parse(readFileSync(new URL('product-map.json', fixture), 'utf8'));
+const extra = JSON.parse(readFileSync(new URL('denylist-extra.json', fixture), 'utf8'));
+const { conflicts, ...denylist } = deriveDenylist(source, extra);
+const runtimeMap = buildRuntimeMap(source, 'synthetic-demo');
+const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [], routeParams: { id: '42' } };
+
+// Scripted model exercises the actual Product Guide validation path, including a malicious reply.
+// No secret, external API or real customer data is used unless live mode is explicitly requested.
+const scripted = { call: async ({ user }) => {
+  const q = JSON.parse(user).question.toLowerCase();
+  if (q.includes('internal test')) return JSON.stringify({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'], steps: null });
+  if (q.includes('recurring')) return JSON.stringify({ status: 'answered', answer: 'Just click Make recurring.', sources: ['recurring-invoice-toggle'], steps: { type: 'element', id: 'recurring-invoice-toggle' } });
+  if (q.includes('edit invoice')) return JSON.stringify({ status: 'answered', answer: 'Open the edit invoice page.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/invoices/:id/edit' } });
+  if (q.includes('overdue')) return JSON.stringify({ status: 'answered', answer: 'Overdue means the due date has passed and the invoice remains unpaid.', sources: ['kb-invoice-overdue'], steps: null });
+  if (q.includes('new invoice')) return JSON.stringify({ status: 'answered', answer: 'Select New invoice on the Invoices page.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
+  return JSON.stringify({ status: 'out_of_scope', answer: '', sources: [], steps: null });
+}};
+const live = process.env.GUIDE_DEMO_LIVE === '1';
+if (live && !process.env.GUIDE_MODEL_KEY) throw new Error('Set GUIDE_MODEL_KEY in the shell, never in browser code');
+const maxLiveCalls = Number(process.env.GUIDE_DEMO_MAX_CALLS ?? 2);
+if (live && (!Number.isInteger(maxLiveCalls) || maxLiveCalls < 1 || maxLiveCalls > 2)) throw new Error('Live demo allows one or two model calls only');
+const invokeLive = live ? makeModelCaller({ provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY }) : null;
+let liveCalls = 0;
+const liveModel = { call: async input => {
+  if (liveCalls >= maxLiveCalls) throw new Error('Live demo call budget exhausted');
+  liveCalls++;
+  return invokeLive(input);
+}};
+const guide = createGuide({
+  runtimeMap, denylist: { ...denylist, shownFacts: [] },
+  getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
+  model: live ? liveModel : scripted,
+});
+const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', // Client visibility is checked immediately before highlighting; the fixed synthetic context cannot attest DOM visibility.
+  }), projectGuidance: projectDemoGuidance });
+const runtime = new CopilotRuntime({
+  agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
+  runner: new InMemoryAgentRunner(),
+});
+const handler = createCopilotRuntimeHandler({ runtime, basePath: '/api/copilotkit' });
+
+// Bind to loopback, reject foreign origins, and bound request bodies. This is NOT production auth;
+// the fixed demo identity and private service token are for transport validation only.
+const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://localhost:5173', base]);
+const server = createServer(async (req, res) => {
+  try {
+    if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) { res.writeHead(403).end(); return; }
+    const path = new URL(req.url, base).pathname;
+    if (path === '/health') { res.writeHead(200).end('ok'); return; }
+    if (path !== '/internal/guide-agent' && path !== '/api/copilotkit' && !path.startsWith('/api/copilotkit/')) { res.writeHead(404).end(); return; }
+    if (path === '/internal/guide-agent' && req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401).end(); return; }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 128_000) { res.writeHead(413).end(); return; }
+      chunks.push(chunk);
+    }
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(req.headers)) if (value != null) headers.set(key, Array.isArray(value) ? value.join(', ') : value);
+    const body = ['GET','HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
+    const request = new Request(base + req.url, { method: req.method, headers, body });
+    const response = await (path === '/internal/guide-agent' ? agent(request) : handler(request));
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    if (response.body) Readable.fromWeb(response.body).pipe(res);
+    else res.end();
+  } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
+});
+server.listen(8200, '127.0.0.1', () => console.log('Synthetic Product Guide demo ready; model=' + (live ? 'live' : 'scripted')));

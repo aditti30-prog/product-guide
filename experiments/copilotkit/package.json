@@ -1,0 +1,11 @@
+{
+  "name": "product-guide-copilotkit-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Dependencies for the paid smoke comparison. Locked; CI installs with npm ci.",
+  "dependencies": {
+    "ai": "6.0.345",
+    "@ai-sdk/anthropic": "3.0.148",
+    "@ai-sdk/openai": "3.0.148"
+  }
+}
