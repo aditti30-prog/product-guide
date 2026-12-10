@@ -1,8 +1,8 @@
 # Product Guide
 
-An open-source coding-agent skill that turns a SaaS codebase into a **draft product map and customer-facing FAQ knowledge base** for human review. The map describes screens, features, workflows, permissions and what the product displays; the knowledge base is written for customers, not engineers.
+An open-source, read-only **in-app guide** for SaaS products. Customers ask "how do I…?" or "what does this mean?" on any screen and get the answer right there: the guide points them to the right page, button or workflow, explains what their screen shows, and hands them to sales or an admin when a feature isn't available to them. It never takes actions for the customer.
 
-The longer-term goal is a read-only, in-app guide that helps customers find the right page, button or workflow and understand their screen. The existing development server retrieves approved facts and checks model replies with deterministic rules. Those checks are not proof of complete discovery, factual correctness, live element visibility or non-disclosure.
+The guide only answers from a **product map built from your own codebase**. A coding-agent skill reads your repository and drafts the map and a customer-facing FAQ knowledge base (screens, features, workflows, permissions and what the product displays) for your team to review and approve. At runtime, the server retrieves approved facts and checks every model reply with deterministic rules before the customer sees it. Those checks are not proof of complete discovery, factual correctness, live element visibility or non-disclosure.
 
 ![Product Guide concept demo: a customer asks how to set up a recurring invoice, and the guide answers in the page and highlights the real buttons step by step](docs/media/product-guide-demo.gif)
 
