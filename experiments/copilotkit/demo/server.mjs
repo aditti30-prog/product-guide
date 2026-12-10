@@ -5,13 +5,13 @@ import { Readable } from 'node:stream';
 import { readFileSync } from 'node:fs';
 import { HttpAgent } from '@ag-ui/client';
 import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from '@copilotkit/runtime/v2';
-import { createGuide } from '../../../../packages/server/src/index.mjs';
-import { buildRuntimeMap, deriveDenylist } from '../../../../skills/product-guide/scripts/lib.mjs';
+import { createGuide } from '../../../packages/server/src/index.mjs';
+import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
 import { createAgUiHandler } from '../ag-ui.mjs';
 
 const base = 'http://127.0.0.1:8200';
 const token = randomBytes(32).toString('hex');
-const fixture = new URL('../../../../test/fixtures/invoicing/product-guide/', import.meta.url);
+const fixture = new URL('../../../test/fixtures/invoicing/product-guide/', import.meta.url);
 const source = JSON.parse(readFileSync(new URL('product-map.json', fixture), 'utf8'));
 const extra = JSON.parse(readFileSync(new URL('denylist-extra.json', fixture), 'utf8'));
 const { conflicts, ...denylist } = deriveDenylist(source, extra);
@@ -35,7 +35,7 @@ const guide = createGuide({
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
   model: live ? { provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY } : scripted,
 });
-const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', anchorsPresent: ['create-invoice-button'] }) });
+const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', anchorsPresent: [] }) });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),
