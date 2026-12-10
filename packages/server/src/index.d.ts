@@ -16,8 +16,14 @@ export interface ModelOptions {
   apiKey?: string;
   name?: string;
   timeoutMs?: number;
-  /** Ask for the reply as a forced tool call (default true). Set false only for endpoints without tool calling. */
+  /** Default: native JSON schema for Anthropic; forced tool for OpenAI-compatible endpoints. Choose only a format the endpoint supports. */
+  replyFormat?: 'json_schema' | 'tool' | 'text';
+  /** Legacy compatibility switch. False selects plain JSON text. */
   structuredOutput?: boolean;
+  /** Anthropic output budget (default 1200); for OpenAI-compatible endpoints sent only when explicit. */
+  maxOutputTokens?: number;
+  /** Set only on Anthropic models supporting output_config.effort. */
+  anthropicEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /** Custom caller; returns the model's raw text. */
   call?: (input: { system: string; user: string }) => Promise<string>;
 }

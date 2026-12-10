@@ -242,7 +242,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const fake = opt('--fake');
   const env = process.env;
   const model = fake ? (deny) => fakeModel(fake, deny)
-    : { provider: env.GUIDE_MODEL_PROVIDER ?? 'anthropic', name: env.GUIDE_MODEL_NAME, apiKey: env.GUIDE_MODEL_KEY, baseURL: env.GUIDE_MODEL_URL };
+    : { provider: env.GUIDE_MODEL_PROVIDER ?? 'anthropic', name: env.GUIDE_MODEL_NAME, apiKey: env.GUIDE_MODEL_KEY, baseURL: env.GUIDE_MODEL_URL, replyFormat: env.GUIDE_MODEL_REPLY_FORMAT, anthropicEffort: env.GUIDE_MODEL_EFFORT };
   if (!fake && !env.GUIDE_MODEL_NAME) {
     console.error('Set GUIDE_MODEL_NAME (and GUIDE_MODEL_KEY, GUIDE_MODEL_PROVIDER) or use --fake.');
     process.exit(2);

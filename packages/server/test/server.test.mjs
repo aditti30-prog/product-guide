@@ -334,37 +334,71 @@ test('reply fields with the wrong type fall back instead of reaching the custome
   assert.equal((await ask(fake(good), 'what does overdue mean')).status, 'answered');
 });
 
-test('model callers request a forced reply tool and send no sampling parameters', async () => {
-  const realFetch = globalThis.fetch;
-  const bodies = [];
+test('provider reply formats are capability-selected, with no incompatible sampling or extra calls', async () => {
+  const original = globalThis.fetch, requests = [];
   const reply = { status: 'answered', answer: 'Hi', sources: [], steps: null };
+  const text = JSON.stringify(reply);
   globalThis.fetch = async (url, init) => {
-    bodies.push(JSON.parse(init.body));
-    const data = String(url).includes('/v1/messages')
-      ? { content: [{ type: 'tool_use', name: 'reply', input: reply }] }
-      : { choices: [{ message: { content: null, tool_calls: [{ function: { name: 'reply', arguments: JSON.stringify(reply) } }] } }] };
-    return new Response(JSON.stringify(data));
+    const b = JSON.parse(init.body); requests.push(b);
+    if (String(url).includes('/v1/messages')) {
+      return new Response(JSON.stringify(b.tools ? { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'reply', input: reply }] } : { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }] }));
+    }
+    return new Response(JSON.stringify({ choices: [b.tools ? { finish_reason: 'tool_calls', message: { tool_calls: [{ function: { name: 'reply', arguments: text } }] } } : { finish_reason: 'stop', message: { content: text } }] }));
   };
   try {
     for (const provider of ['anthropic', 'openai']) {
-      const out = await makeModelCaller({ provider, name: 'm', apiKey: 'k' })({ system: 's', user: 'u' });
-      assert.deepEqual(JSON.parse(out), reply);
+      for (const replyFormat of [undefined,'json_schema','tool','text']) {
+        const result = await makeModelCaller({ provider, name: 'm', apiKey: 'k', replyFormat })({ system: 's', user: 'u' });
+        assert.deepEqual(JSON.parse(result), reply);
+      }
     }
-    assert.equal(bodies[0].tool_choice.name, 'reply');
-    assert.equal(bodies[1].tool_choice.function.name, 'reply');
-    for (const b of bodies) for (const k of ['temperature', 'top_p', 'top_k']) assert.ok(!(k in b), k);
-    await makeModelCaller({ provider: 'openai', name: 'm', structuredOutput: false })({ system: 's', user: 'u' });
-    assert.ok(!('tools' in bodies[2]));
-    // A tool call with another name is not accepted as the reply.
-    globalThis.fetch = async (url) => new Response(JSON.stringify(String(url).includes('/v1/messages')
-      ? { content: [{ type: 'tool_use', name: 'other', input: reply }] }
-      : { choices: [{ message: { tool_calls: [{ function: { name: 'other', arguments: JSON.stringify(reply) } }] } }] }));
-    for (const provider of ['anthropic', 'openai']) {
-      assert.equal(await makeModelCaller({ provider, name: 'm' })({ system: 's', user: 'u' }), '');
+    assert.equal(requests.length, 8);
+    assert.equal(requests[0].output_config.format.type, 'json_schema');
+    assert.ok(!('tools' in requests[0]) && !('tool_choice' in requests[0]));
+    assert.equal(requests[2].tool_choice.name, 'reply');
+    assert.ok(!('output_config' in requests[3]) && !('tools' in requests[3]));
+    assert.equal(requests[4].tool_choice.function.name, 'reply');
+    assert.equal(requests[5].response_format.json_schema.strict, true);
+    for (const b of requests) for (const k of ['temperature','top_p','top_k']) assert.ok(!(k in b), k);
+    await makeModelCaller({ provider: 'anthropic', name: 'm', structuredOutput: false })({ system: 's', user: 'u' });
+    assert.ok(!('output_config' in requests.at(-1)));
+    assert.throws(() => makeModelCaller({ provider: 'openai', name: 'm', replyFormat: 'invalid' }), /replyFormat/);
+    assert.throws(() => makeModelCaller({ provider: 'anthropic', name: 'm', maxOutputTokens: -1 }), /maxOutputTokens/);
+  } finally { globalThis.fetch = original; }
+});
+test('provider failures, refusals, incomplete replies and unexpected tools are never accepted', async () => {
+  const original = globalThis.fetch;
+  const reply = { status: 'answered', answer: 'Hi', sources: [], steps: null };
+  const text = JSON.stringify(reply);
+  const cases = [
+    ['anthropic','json_schema',{ stop_reason:'refusal',content:[{type:'text',text}] },'REFUSAL'],
+    ['anthropic','json_schema',{ stop_reason:'max_tokens',content:[{type:'text',text}] },'TRUNCATED'],
+    ['anthropic','json_schema',{ stop_reason:'model_context_window_exceeded',content:[] },'TRUNCATED'],
+    ['anthropic','json_schema',{ stop_reason:'pause_turn',content:[{type:'text',text}] },'INCOMPLETE'],
+    ['anthropic','json_schema',{ stop_reason:'end_turn',content:[{type:'thinking',thinking:'not output'}] },'EMPTY_REPLY'],
+    ['anthropic','json_schema',{ stop_reason:'tool_use',content:[{type:'tool_use',name:'reply',input:reply}] },'UNEXPECTED_TOOL'],
+    ['anthropic','tool',{ stop_reason:'end_turn',content:[{type:'text',text}] },'MISSING_TOOL'],
+    ['anthropic','tool',{ stop_reason:'tool_use',content:[{type:'tool_use',name:'other',input:reply}] },'UNEXPECTED_TOOL'],
+    ['anthropic','tool',{ stop_reason:'tool_use',content:[{type:'tool_use',name:'reply',input:reply},{type:'tool_use',name:'reply',input:reply}] },'UNEXPECTED_TOOL'],
+    ['openai','json_schema',{choices:[{finish_reason:'length',message:{content:text}}]},'TRUNCATED'],
+    ['openai','json_schema',{choices:[{finish_reason:'stop',message:{refusal:'no',content:text}}]},'REFUSAL'],
+    ['openai','text',{choices:[{finish_reason:'content_filter',message:{content:text}}]},'REFUSAL'],
+    ['openai','tool',{choices:[{finish_reason:'stop',message:{content:text}}]},'MISSING_TOOL'],
+    ['openai','tool',{choices:[{finish_reason:'tool_calls',message:{tool_calls:[{function:{name:'other',arguments:text}}]}}]},'UNEXPECTED_TOOL'],
+    ['openai','text',{choices:[]},'INVALID_REPLY'],
+  ];
+  try {
+    for (const [provider,replyFormat,data,category] of cases) {
+      let calls = 0;
+      globalThis.fetch = async () => { calls++; return new Response(JSON.stringify(data)); };
+      await assert.rejects(makeModelCaller({provider,name:'m',replyFormat})({system:'s',user:'u'}), new RegExp(category));
+      assert.equal(calls,1);
     }
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+    for (const status of [400,401,429,503]) {
+      globalThis.fetch = async () => new Response('private diagnostic', { status });
+      await assert.rejects(makeModelCaller({provider:'anthropic',name:'m'})({system:'s',user:'u'}), new RegExp('HTTP ' + status));
+    }
+  } finally { globalThis.fetch = original; }
 });
 
 test('unknown outside topic with a validated citation uses its approved sales handoff', async () => {

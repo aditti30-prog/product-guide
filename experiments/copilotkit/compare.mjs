@@ -9,7 +9,7 @@ const [guideDir, accountsPath, outDir, mode] = process.argv.slice(2);
 const smoke = mode === '--smoke';
 if (!guideDir || !accountsPath || !outDir) throw new Error('Usage: node experiments/copilotkit/compare.mjs GUIDE_DIR ACCOUNTS_JSON OUTPUT_DIR');
 const config = { provider: process.env.GUIDE_MODEL_PROVIDER ?? 'anthropic', name: process.env.GUIDE_MODEL_NAME,
-  apiKey: process.env.GUIDE_MODEL_KEY, baseURL: process.env.GUIDE_MODEL_URL };
+  apiKey: process.env.GUIDE_MODEL_KEY, baseURL: process.env.GUIDE_MODEL_URL, replyFormat: process.env.GUIDE_MODEL_REPLY_FORMAT, anthropicEffort: process.env.GUIDE_MODEL_EFFORT };
 if (!config.name || !config.apiKey) throw new Error('Set GUIDE_MODEL_NAME and GUIDE_MODEL_KEY using a dedicated test key');
 const accounts = JSON.parse(readFileSync(accountsPath, 'utf8'));
 const tests = JSON.parse(readFileSync(join(guideDir, 'tests.json'), 'utf8')).cases;

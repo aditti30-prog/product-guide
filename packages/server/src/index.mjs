@@ -35,7 +35,8 @@ export function createGuide(options) {
       raw = await callModel({ system: SYSTEM_PROMPT, user: buildPrompt({ question, history, facts, screen: screenCtx, route }) });
     } catch (err) {
       const httpStatus = /^model call failed: HTTP (\d{3})$/.exec(String(err?.message ?? ''))?.[1];
-      emit({ type: 'model_error', category: httpStatus ? `HTTP_${httpStatus}` : err?.name === 'TimeoutError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK' });
+      const responseFailure = /^model response failed: (REFUSAL|TRUNCATED|INCOMPLETE|UNEXPECTED_TOOL|MISSING_TOOL|INVALID_REPLY|EMPTY_REPLY)$/.exec(String(err?.message ?? ''))?.[1];
+      emit({ type: 'model_error', category: httpStatus ? `HTTP_${httpStatus}` : responseFailure ?? (err?.name === 'TimeoutError' ? 'TIMEOUT' : 'GENERATION_OR_NETWORK') });
       raw = null;
     }
     const { response, trace } = validateReply(raw, { question, facts, map: runtimeMap, user, route, anchorsPresent, screen: screenCtx, deny: denylist, texts });

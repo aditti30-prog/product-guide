@@ -39,7 +39,7 @@ const live = process.env.GUIDE_DEMO_LIVE === '1';
 if (live && !process.env.GUIDE_MODEL_KEY) throw new Error('Set GUIDE_MODEL_KEY in the shell, never in browser code');
 const maxLiveCalls = Number(process.env.GUIDE_DEMO_MAX_CALLS ?? 2);
 if (live && (!Number.isInteger(maxLiveCalls) || maxLiveCalls < 1 || maxLiveCalls > 2)) throw new Error('Live demo allows one or two model calls only');
-const invokeLive = live ? makeModelCaller({ provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY }) : null;
+const invokeLive = live ? makeModelCaller({ provider: 'anthropic', name: process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey: process.env.GUIDE_MODEL_KEY, replyFormat: 'json_schema', anthropicEffort: 'low', maxOutputTokens: 2000, timeoutMs: 30000 }) : null;
 let liveCalls = 0;
 const liveModel = { call: async input => {
   if (liveCalls >= maxLiveCalls) throw new Error('Live demo call budget exhausted');
