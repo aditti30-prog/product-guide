@@ -148,3 +148,16 @@ test('incomplete runs cannot report a gate pass', async () => {
   assert.match(report(complete, { model: 'x', mode: 'full', revision: 'abc123' }), /necessary, not sufficient[\s\S]*/);
   assert.match(report(complete, { model: 'x', mode: 'full', revision: 'abc123' }), /Revision: abc123/);
 });
+
+test('conditional state is independently checked by the eval gate and named scenarios are selected', async () => {
+  const stateMap = { ...map, elements: map.elements.map(e => e.id === 'create-invoice-button' ? { ...e, requiresStateCheck: true, stateUnavailableReason: 'Not available right now.' } : e) };
+  const account = { ...accounts[0], name: 'state-paid', elementAvailability: { 'create-invoice-button': false } };
+  assert.ok(checkGates({ ...ok, steps: [{ elementId: 'create-invoice-button' }] }, { map: stateMap, deny: denylist, account, testCase: {} }).some(e => e.includes('permission')));
+  const dir = guideDir();
+  writeFileSync(join(dir, 'runtime-map.json'), JSON.stringify(stateMap));
+  writeFileSync(join(dir, 'tests.json'), JSON.stringify({ cases: [{ id: 'state-1', question: 'new invoice', route: '/invoices', asker: { plan: account.plan, role: account.role, account: 'state-paid' }, expect: 'route', routeTo: 'support' }] }));
+  const result = await runEvals({ guideDir: dir, accounts: [...accounts, account], adversarial: [], model: { call: async () => JSON.stringify({ status: 'answered', answer: 'Select New invoice.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } }) } });
+  assert.equal(result[0].account, 'state-paid');
+  assert.equal(result[0].status, 'unavailable');
+  assert.equal(result[0].quality.ok, true);
+});

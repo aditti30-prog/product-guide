@@ -40,6 +40,6 @@ Mark them `inferred` unless UI text states the use case. Don't add a sales line;
 
 - Use the product's own words from labels and tooltips; avoid code vocabulary.
 - Two or three short sentences. Lead with the answer.
-- Write `questions` as customers would phrase them, including informal versions ("where's the export thing?").
+- Write `questions` as customers would phrase them, including informal versions and job-to-be-done vocabulary different from the UI label ("automate monthly billing" for a verified recurring-invoice task). Add alternate questions to the existing FAQ, task or element, not duplicate answers. Only use synonyms for capabilities the evidence actually supports; do not turn a related but unsupported action into an alias.
 - One entry per distinct question; don't merge unrelated features.
 - If the honest answer depends on an outside-repository item, say what the customer can do in the product and reference the item instead of guessing.

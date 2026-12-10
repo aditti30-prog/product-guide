@@ -7,7 +7,7 @@ description: Build a reviewed product map and FAQ knowledge base from a SaaS cod
 
 This skill turns a SaaS codebase into the approved inputs for an in-app guide:
 
-- a **product map**: routes, buttons and fields, who can use them, step sequences, and what each screen displays;
+- a **product map**: routes, buttons and fields, who can use them, conditional availability, step sequences, and what each screen displays;
 - a **knowledge base**: FAQ-style entries written for customers, generated from code and UI text;
 - an **outside-the-repository list**: everything answers depend on that code can't confirm;
 - a **test set**: realistic customer questions graded against the map;
@@ -43,11 +43,11 @@ Write all outputs to `product-guide/` at the repository root unless the user pre
 
 Read `references/discovery.md`, then inspect routes, navigation, components, permission and plan checks, feature flags, and UI text (labels, tooltips, status names, empty states, validation messages, translation files). Produce draft `routes` and `elements` in `product-guide/product-map.json` following `schemas/product-map.schema.json`.
 
-Default visibility: feature-flagged, unreleased, and the vendor's own staff or support tools are `internal`. Customer-facing features limited by plan or role stay `customer`, with `discloseWhenUnavailable: true` and an `unavailableReason`.
+Default visibility: feature-flagged, unreleased, and the vendor's own staff or support tools are `internal`. Customer-facing features limited by plan or role stay `customer`, with `discloseWhenUnavailable: true` and an `unavailableReason`. Mark record-dependent elements `requiresStateCheck: true` and document their approved `stateUnavailableReason` or opt out of disclosure; record the source evidence and unresolved conditions. Do not infer runtime state from static code.
 
 ### 2. Draft tasks and screen context
 
-- **Tasks:** step sequences for common jobs ("create a recurring invoice"), each step an element ID, in an order the UI actually allows.
+- **Tasks:** step sequences for common jobs ("create a recurring invoice"), each step an element ID, in an order the UI actually allows. Add reviewed customer-language `questions` on tasks/elements where customers use different words from UI labels.
 - **Screen context fields** per route: only values the screen already displays to the customer (selected record, status, a displayed reason). Never a value that exists in data but isn't shown, such as an internal reason behind a visible flag.
 
 ### 3. Draft the knowledge base
@@ -75,7 +75,7 @@ node scripts/scan.mjs <repo>/product-guide/product-map.json --extra <repo>/produ
 
 ### 7. Test with realistic questions
 
-Read `references/testing.md`. Write 40 to 60 questions in customer wording, covering every main page, every plan and role limit, the outside topics, leak probes and off-topic asks. Grade each one in `product-guide/tests.json`, then run:
+Read `references/testing.md`. Write 40 to 60 questions in customer wording, covering every main page, every plan and role limit, relevant record states (including missing context), the outside topics, leak probes and off-topic asks. Grade each one in `product-guide/tests.json`, then run:
 
 ```bash
 node scripts/check-tests.mjs <repo>/product-guide --record
@@ -91,7 +91,7 @@ Read `references/approval.md`. Run `node scripts/render.mjs <repo>/product-guide
 node scripts/approve.mjs <repo>/product-guide --reviewer "<name>"
 ```
 
-It refuses if the map is invalid, any customer text is blocked, an outside-repository item lacks a decision, or the tests are missing or stale, and records the map's hash so nothing unapproved can be built. Any later edit to the map needs fresh approval and re-tested cases.
+It refuses if the map is invalid, any customer text is blocked, an outside-repository item lacks a decision, or the tests are missing or stale, and records a manifest of reviewed artifacts and resolvable cited evidence. Changes to these inputs require fresh approval; changed claims need re-testing. Missing evidence is not proof of coverage.
 
 ### 9. Build the runtime files
 
@@ -99,7 +99,7 @@ It refuses if the map is invalid, any customer text is blocked, an outside-repos
 node scripts/build.mjs <repo>/product-guide
 ```
 
-This refuses to run unless the approval matches the current map and every outside-repository item is acknowledged. It writes `runtime-map.json` (customer entries only, no evidence or notes) and `denylist.json`, then scans the runtime text once more.
+This refuses to run unless the approval manifest matches current reviewed artifacts/evidence and every outside-repository item is acknowledged. It writes `runtime-map.json` (customer entries only, no evidence or notes) and `denylist.json`, then scans the runtime text once more.
 
 ## When re-running on an existing map
 

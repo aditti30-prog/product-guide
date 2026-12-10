@@ -60,9 +60,9 @@ const TABS = {
   Pages: { rows: map.routes||[], routes: (x) => [x.path], cols: ['Page','Path','Shows on screen','Notes'],
     cells: (x) => [esc(x.label) + tags(x), esc(x.path), (x.screenContext||[]).map((f) => esc(f.meaning)).join('<br>'), esc(x.notes) + ev(x)] },
   Elements: { rows: map.elements||[], routes: (x) => [x.route], cols: ['Page','Label','What it does','Highlight by'],
-    cells: (x) => [esc(label.get(x.route)), esc(x.label) + tags(x), esc(x.purpose) + (x.unavailableReason ? '<div class="muted">If unavailable: ' + esc(x.unavailableReason) + '</div>' : '') + ev(x), anchor(x.anchor)] },
+    cells: (x) => [esc(label.get(x.route)), esc(x.label) + tags(x) + (x.requiresStateCheck ? '<div class="muted">Conditional availability</div>' : '') + (x.questions||[]).map(q => '<div class="muted">' + esc(q) + '</div>').join(''), esc(x.purpose) + (x.stateUnavailableReason ? '<div class="muted">State: ' + esc(x.stateUnavailableReason) + '</div>' : '') + (x.unavailableReason ? '<div class="muted">If unavailable: ' + esc(x.unavailableReason) + '</div>' : '') + ev(x), anchor(x.anchor)] },
   Tasks: { rows: map.tasks||[], routes: () => [], cols: ['Task','Steps'],
-    cells: (x) => { const el = new Map((map.elements||[]).map((e) => [e.id, e.label])); return [esc(x.title) + tags(x), x.steps.map((s) => esc(el.get(s) || s)).join(' → ') + ev(x)]; } },
+    cells: (x) => { const el = new Map((map.elements||[]).map((e) => [e.id, e.label])); return [esc(x.title) + tags(x) + (x.questions||[]).map(q => '<div class="muted">' + esc(q) + '</div>').join(''), x.steps.map((s) => esc(el.get(s) || s)).join(' → ') + ev(x)]; } },
   'Routed topics': { rows: map.outsideRepo||[], routes: () => [], cols: ['Topic','Goes to','Approved wording','Why the code cannot answer'],
     cells: (x) => [esc(x.what), esc(x.routing) + (x.acknowledged ? '' : ' <span class="tag inferred">needs decision</span>'), x.answer ? esc(x.answer) : '<span class="muted">none yet</span>', esc(x.whyUnknown) + '<div class="muted">' + esc(x.effect) + '</div>'] },
 };

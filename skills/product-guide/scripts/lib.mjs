@@ -74,6 +74,7 @@ export function validate(map) {
     checkEnum(el.visibility, ENUMS.visibility, w, 'visibility', err);
     checkEnum(el.status, ENUMS.status, w, 'status', err);
     if (!el.label) err(w, 'label is required');
+    checkQuestions(el, w, err);
     const route = routeByPath.get(el.route);
     if (!route) err(w, `route "${el.route}" is not in routes`);
     else if (isCustomer(el) && !isCustomer(route)) err(w, 'customer element sits on an internal route');
@@ -99,6 +100,7 @@ export function validate(map) {
     checkEnum(t.visibility, ENUMS.visibility, w, 'visibility', err);
     checkEnum(t.status, ENUMS.status, w, 'status', err);
     if (!t.title) err(w, 'title is required');
+    checkQuestions(t, w, err);
     if (!arr(t.steps).length) err(w, 'steps must list at least one element id');
     for (const s of arr(t.steps)) {
       const el = elementById.get(s);
@@ -140,6 +142,10 @@ export function validate(map) {
   }
 
   return { errors, warnings };
+}
+
+function checkQuestions(x, where, err) {
+  if (x.questions !== undefined && (!Array.isArray(x.questions) || x.questions.some(q => typeof q !== 'string' || !q.trim()))) err(where, 'questions must be a list of nonempty text alternatives');
 }
 
 function checkEnum(value, allowed, where, field, err) {
@@ -249,8 +255,12 @@ export function customerTexts(map, all = false) {
     push(`element ${e.id} purpose`, e.purpose, e);
     push(`element ${e.id} unavailableReason`, e.unavailableReason, e);
     push(`element ${e.id} stateUnavailableReason`, e.stateUnavailableReason, e);
+    arr(e.questions).forEach((q, i) => push(`element ${e.id} question ${i + 1}`, q, e));
   }
-  for (const t of arr(map.tasks).filter(keep)) push(`task ${t.id} title`, t.title, t);
+  for (const t of arr(map.tasks).filter(keep)) {
+    push(`task ${t.id} title`, t.title, t);
+    arr(t.questions).forEach((q, i) => push(`task ${t.id} question ${i + 1}`, q, t));
+  }
   for (const k of arr(map.knowledge).filter(keep)) {
     push(`knowledge ${k.id} answer`, k.answer, k);
     arr(k.questions).forEach((q, i) => push(`knowledge ${k.id} question ${i + 1}`, q, k));
@@ -339,10 +349,10 @@ export function buildRuntimeMap(map, mapSha256) {
     elements: arr(map.elements)
       .filter((e) => isCustomer(e) && customerRoutes.has(e.route))
       .map((e) => ({
-        ...pick(e, ['id', 'label', 'purpose', 'route', 'anchor', 'requiresRole', 'requiresEntitlement', 'unavailableReason', 'requiresStateCheck', 'stateUnavailableReason', 'docs']),
+        ...pick(e, ['id', 'label', 'purpose', 'route', 'anchor', 'requiresRole', 'requiresEntitlement', 'unavailableReason', 'requiresStateCheck', 'stateUnavailableReason', 'questions', 'docs']),
         discloseWhenUnavailable: e.discloseWhenUnavailable !== false,
       })),
-    tasks: arr(map.tasks).filter(isCustomer).map((t) => pick(t, ['id', 'title', 'steps'])),
+    tasks: arr(map.tasks).filter(isCustomer).map((t) => pick(t, ['id', 'title', 'steps', 'questions'])),
     knowledge: arr(map.knowledge).filter(isCustomer).map((k) => pick(k, ['id', 'type', 'questions', 'answer', 'elements', 'routes'])),
     outsideRepo: arr(map.outsideRepo).map((o) => ({ ...pick(o, ['id', 'what', 'routing']), answer: o.answer ?? null })),
   };

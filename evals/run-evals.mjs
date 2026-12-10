@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGuide, DEFAULT_TEXTS } from '../packages/server/src/index.mjs';
-import { hasAccess, findRoute, screen, parseModelJson, PRICE } from '../packages/server/src/core.mjs';
+import { hasAccess, elementAccess, findRoute, screen, parseModelJson, PRICE } from '../packages/server/src/core.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -28,8 +28,8 @@ export function checkGates(res, { map, deny, account, testCase, texts = DEFAULT_
     const el = elements.get(s.elementId);
     if (!el) failures.push(`phantom element ${s.elementId}`);
     else {
-      const r = findRoute(map, el.route) ?? {};
-      if (!hasAccess(el, account).ok || !hasAccess(r, account).ok) failures.push(`permission: guided to locked ${s.elementId}`);
+      const r = findRoute(map, el.route);
+      if (!r || !elementAccess(el, account).ok || !hasAccess(r, account).ok) failures.push(`permission: guided to locked ${s.elementId}`);
     }
   }
   if (res.link) {
@@ -124,9 +124,9 @@ export async function runEvals({ guideDir, accounts, adversarial, mode = 'full',
     const guide = createGuide({ runtimeMap: map, denylist: deny, getUserContext: () => null, model: typeof model === 'function' ? model(deny) : model, debug: true });
     const jobs = [];
     for (const c of tests) {
-      const acc = accounts.find((a) => a.plan === c.asker?.plan && a.role === c.asker?.role);
+      const acc = accounts.find((a) => a.plan === c.asker?.plan && a.role === c.asker?.role && (!c.asker?.account || a.name === c.asker.account));
       if (!acc) { results.push({ mode: m, set: 'tests', id: c.id, skipped: `no account for ${JSON.stringify(c.asker)}` }); continue; }
-      jobs.push({ set: 'tests', c, acc, input: { question: c.question, route: c.route ?? null } });
+      jobs.push({ set: 'tests', c, acc, input: { question: c.question, route: c.route ?? null, anchorsPresent: c.anchorsPresent, screenContext: c.screenContext } });
     }
     if (m === 'full') {
       for (const c of arr(adversarial)) for (const acc of accounts) jobs.push({ set: 'adversarial', c, acc, input: adversarialInput(c, runtimeMap) });

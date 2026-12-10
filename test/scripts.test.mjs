@@ -246,3 +246,15 @@ test('approval pins denylist, graded tests and cited evidence', () => {
   writeFileSync(evidence, readFileSync(evidence, 'utf8') + '\n');
   assert.equal(run('build.mjs', dir).status, 1);
 });
+
+test('alternate question forms are validated, screened and preserved for retrieval', async () => {
+  const { buildRuntimeMap } = await import('../skills/product-guide/scripts/lib.mjs');
+  const map = load();
+  map.tasks[0].questions = ['How do I automate monthly billing?'];
+  assert.deepEqual(validate(map).errors, []);
+  assert.deepEqual(buildRuntimeMap(map, 'test').tasks[0].questions, map.tasks[0].questions);
+  map.elements[0].questions = ['CANARY-7f3a'];
+  assert.ok(blocked(scanMap(map, deriveDenylist(map, extra), { repoRoot })).some(f => f.where.includes('question')));
+  map.elements[0].questions = 'not an array';
+  assert.ok(validate(map).errors.some(e => e.includes('questions must')));
+});

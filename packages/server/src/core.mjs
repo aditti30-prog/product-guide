@@ -19,7 +19,7 @@ export function hasAccess(x, user) {
 }
 
 // Conditional elements need a server-owned yes/no decision for the current authorized record.
-function elementAccess(element, user) {
+export function elementAccess(element, user) {
   const access = hasAccess(element, user);
   if (!access.ok || element.requiresStateCheck !== true) return access;
   const state = Object.hasOwn(user.elementAvailability ?? {}, element.id)
@@ -86,7 +86,7 @@ export function selectFacts(map, { question, route, user, history = [], limits =
     const missing = !routeAccess.ok && (access.ok || access.missing?.startsWith('state')) ? routeAccess.missing : access.missing ?? routeAccess.missing;
     if (missing === 'state_unknown') continue; // unknown record state cannot authorize guidance
     if (!available && !e.discloseWhenUnavailable) continue; // never shown, never hinted
-    const s = score(q, `${e.label} ${e.purpose}`) + (onRoute(e.route) ? 0.5 : 0);
+    const s = score(q, `${e.label} ${e.purpose} ${arr(e.questions).join(' ')}`) + (onRoute(e.route) ? 0.5 : 0);
     const item = { ...e, available, missing, _score: s, unavailableReason: missing === 'state' ? e.stateUnavailableReason : e.unavailableReason };
     elById.set(e.id, item);
     elements.push(item);
@@ -105,7 +105,7 @@ export function selectFacts(map, { question, route, user, history = [], limits =
     .map((k) => ({ ...k, _score: score(q, `${arr(k.questions).join(' ')} ${k.answer}`) * 1.5 + (arr(k.routes).some(onRoute) ? 0.5 : 0) }));
   const tasks = arr(map.tasks)
     .filter((t) => visible(t.steps))
-    .map((t) => ({ ...t, available: t.steps.every((id) => elById.get(id).available), _score: score(q, t.title) * 1.5 }));
+    .map((t) => ({ ...t, available: t.steps.every((id) => elById.get(id).available), _score: score(q, `${t.title} ${arr(t.questions).join(' ')}`) * 1.5 }));
   const outside = arr(map.outsideRepo).map((o) => ({ ...o, _score: score(q, o.what) * 1.5 }));
 
   const top = (list, n) => list.filter((x) => x._score > 0).sort((a, b) => b._score - a._score).slice(0, n);

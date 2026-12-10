@@ -249,6 +249,14 @@
         "stateUnavailableReason": {
           "type": "string",
           "description": "Approved customer-facing explanation for a known unavailable state; never an internal predicate or raw record value."
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional reviewed customer-language alternate question forms. Retrieval only; not model instructions."
         }
       }
     },
@@ -283,6 +291,14 @@
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional reviewed customer-language alternate question forms. Retrieval only; not model instructions."
         }
       }
     },

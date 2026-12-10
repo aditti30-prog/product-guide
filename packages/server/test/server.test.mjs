@@ -464,3 +464,14 @@ test('handoff sends only mapped route and explicitly masked question', async () 
     assert.equal(sent[1].question, 'Invoice question');
   } finally { globalThis.fetch = original; }
 });
+
+test('reviewed task question alternatives recover a demonstrated keyword miss', async () => {
+  const map = runtime();
+  const answer = { status: 'answered', answer: 'Create an invoice, then make it recurring.', sources: ['task-recurring-invoice'], steps: { type: 'task', id: 'task-recurring-invoice' } };
+  const question = 'Automate monthly billing';
+  assert.equal((await ask(fake(answer), question, USERS.proAdmin, { route: null }, map)).status, 'unknown');
+  map.tasks[0].questions = ['How do I automate monthly billing?'];
+  const recovered = await ask(fake(answer), question, USERS.proAdmin, { route: null }, map);
+  assert.equal(recovered.status, 'answered');
+  assert.equal(recovered.steps.length, 2);
+});
