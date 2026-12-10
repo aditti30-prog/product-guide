@@ -4,6 +4,12 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Runtime quality increment — 2026-12-10
+
+**Input:** live Sonnet browser failure (48442648437) and owner approval to continue. FAQ worked; plan restriction returned generic sales referral instead of approved Pro-plan explanation. Raw source selection not captured. Improve prompt specificity, cited-unknown routing, restricted-feature precedence and approved-copy screening. Add regression cases and [roadmap](../ROADMAP.md). Live confirmation and dynamic context remain pending.
+
+---
+
 ## Architecture experiment — 2026-12-10
 
 **Input:** owner-approved reuse-first comparison. Add isolated CopilotKit/AG-UI text transport and optional AI SDK structured generation candidate, matched comparison runner and scripted regression tests. Keep production architecture unchanged until real-model and actual CopilotKit integration tests pass; no dependency adoption decision yet. See `experiments/copilotkit/README.md`.

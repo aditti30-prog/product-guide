@@ -277,3 +277,37 @@ test('a model cannot link to an unrelated mapped page it was not supplied', asyn
   assert.equal(r.status, 'unknown');
   assert.equal(r.link, null);
 });
+
+
+test('unknown outside topic with a validated citation uses its approved sales handoff', async () => {
+  const r = await ask(fake({ status: 'unknown', answer: '', sources: ['ext-plan-limits'], steps: null }), 'How many invoices can I send each month?');
+  assert.equal(r.status, 'unknown');
+  assert.deepEqual(r.handoff, { reason: 'external', routeTo: 'sales' });
+  assert.equal(r.steps, null);
+  assert.match(r.text, /sales team/);
+});
+
+test('a disclosed restricted feature wins over a generic outside topic when both are cited', async () => {
+  const m = fake({ status: 'unknown', answer: '', sources: ['ext-plan-limits', 'recurring-invoice-toggle'], steps: null });
+  const r = await ask(m, 'Can I make an invoice recurring on my current plan?', USERS.basicMember);
+  assert.equal(r.status, 'unavailable');
+  assert.match(r.text, /Pro plan/);
+  assert.equal(r.handoff.routeTo, 'sales');
+  assert.equal(r.steps, null);
+  assert.equal(m.prompts[0].facts.find(f => f.id === 'recurring-invoice-toggle').unavailableReason, 'Recurring invoices need the Pro plan and a billing or admin role.');
+});
+
+test('unknown citations do not authorize guidance or upgrade an answer', async () => {
+  const r = await ask(fake({ status: 'unknown', answer: 'Invented answer.', sources: ['kb-invoice-overdue'], steps: { type: 'element', id: 'create-invoice-button' } }), 'what does overdue mean');
+  assert.equal(r.status, 'unknown');
+  assert.equal(r.steps, null);
+  assert.ok(!r.text.includes('Invented answer'));
+});
+
+test('approved outside copy still passes final screening', async () => {
+  const map = runtime();
+  map.outsideRepo.find(o => o.id === 'ext-plan-limits').answer = 'CANARY-7f3a';
+  const r = await ask(fake({ status: 'answered', answer: 'fine', sources: ['ext-plan-limits'] }), 'how many invoices can I send', USERS.proAdmin, {}, map);
+  assert.equal(r.status, 'unknown');
+  assert.ok(!r.text.includes('CANARY'));
+});

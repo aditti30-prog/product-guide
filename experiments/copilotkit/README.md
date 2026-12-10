@@ -61,3 +61,7 @@ Both arms failed smoke-07: the unknown invoice limit routed to support instead o
 ## Actual package integration experiment
 
 See [demo](demo/README.md) for a loopback-only Vite app using actual CopilotKit runtime, HttpAgent and CopilotPopup. CI exercises the scripted model path in Chromium with no paid key. This is not a production widget or proof of model quality; real package/browser CI results are required before claiming compatibility.
+
+## Live browser finding and roadmap
+
+The scripted browser suite passed (48442601060). Live Sonnet FAQ passed but the restriction test (48442648437) received a generic sales referral instead of the approved plan restriction. This is a product usefulness failure, not evidence of a transport crash or permission leak. See [roadmap](../../docs/ROADMAP.md) for P0–P6 and exit criteria. Corrective changes require fresh CI and a targeted live confirmation; no additional paid call triggered by this increment.
