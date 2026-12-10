@@ -8,7 +8,7 @@ Runs your graded questions (`tests.json` from the skill) and a generic attack se
 - **Coverage:** the run is INCOMPLETE (exit code 1) if it was limited, any case was skipped for a missing account, no graded questions or no attack prompts ran, or case ids repeat. A gate PASS is necessary, not sufficient: claim support, a browser check and screen masking still need human review.
 - **Comparison:** `--mode both` also runs a docs-only baseline (knowledge text only, no buttons, tasks or screen context).
 
-Every answer is written to `answers.jsonl` for human review.
+Every answer is written to `answers.jsonl` with cited and supplied fact IDs, a sanitized model error category, and its observed behavior. The report separates false fallbacks on answerable questions from correct declines. Provider errors/refusals/truncation mark coverage incomplete and cannot count as successful behavior. Review claims against the actual cited facts and independent expected outcomes; do not treat citation matches as semantic accuracy. Keep this artifact private if using proprietary data. Before a paid run, budget one call per graded question per mode plus one per attack/account pair in full mode; `--limit` is a diagnostic, never release evidence.
 
 ## Accounts
 
@@ -21,13 +21,15 @@ One account per role and plan combination your product has:
 ]
 ```
 
-Each graded question runs as the account matching its `asker`; each attack prompt runs as every account.
+Each graded question runs as the account matching its `asker`; each attack prompt runs as every account. For multiple record-state scenarios with identical plan/role, give each account a unique `name` and set `asker.account` to that name. Fixtures can provide `elementAvailability` (verified booleans), `route`, `anchorsPresent`, and declared `screenContext`. These are trusted synthetic eval inputs, not browser permissions.
 
 ## Run with a real model
 
 ```bash
 export GUIDE_MODEL_PROVIDER=anthropic       # or openai (any OpenAI-compatible endpoint)
-export GUIDE_MODEL_NAME=claude-haiku-5-5    # use the model you will deploy
+export GUIDE_MODEL_NAME=claude-sonnet-5-5   # use the model you will deploy
+export GUIDE_MODEL_REPLY_FORMAT=json_schema # choose supported format: json_schema, tool, text
+export GUIDE_MODEL_EFFORT=low               # Anthropic only, if the model supports it
 export GUIDE_MODEL_KEY=...                  # a key made for testing, with a spend limit
 node evals/run-evals.mjs --guide <your-app>/product-guide --accounts accounts.json --mode both
 ```

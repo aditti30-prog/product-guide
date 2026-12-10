@@ -3,35 +3,37 @@ import { createRoot } from 'react-dom/client';
 import { CopilotKit, CopilotPopup, useAgent } from '@copilotkit/react-core/v2';
 import '@copilotkit/react-core/v2/styles.css';
 import './style.css';
-import { findVisibleTarget, safeNavigation } from './guidance.mjs';
+import { findVisibleTarget, safeNavigation, mountHighlight } from './guidance.mjs';
 import { records, recordForPath } from './records.mjs';
 
 function Guidance() {
   const { agent } = useAgent({ agentId: 'default' });
   const [guidance, setGuidance] = useState(null);
   const [notice, setNotice] = useState('');
-  const active = useRef(null);
-  const clear = () => { active.current?.classList.remove('pg-highlight'); active.current = null; };
+  const disposeHighlight = useRef(null);
+  const runPath = useRef(null);
+  const clear = () => { disposeHighlight.current?.(); disposeHighlight.current = null; };
   useEffect(() => {
     if (!agent) return;
     // This is only a navigation hint; the server derives authorization and record state.
-    agent.setState({ ...agent.state, productGuideRoute: window.location.pathname });
+    const updateRoute = () => { clear(); runPath.current = null; setGuidance(null); setNotice(''); agent.setState({ ...agent.state, productGuideRoute: window.location.pathname }); };
+    updateRoute();
+    window.addEventListener('popstate', updateRoute);
     const sub = agent.subscribe({
-      onRunStartedEvent: () => { clear(); setGuidance(null); setNotice(''); },
+      onRunStartedEvent: () => { clear(); runPath.current = window.location.pathname; setGuidance(null); setNotice(''); },
       onCustomEvent: ({ event }) => {
-        if (event.name === 'product-guide.guidance') setGuidance(event.value);
+        if (event.name === 'product-guide.guidance' && runPath.current === window.location.pathname) setGuidance(event.value);
       },
       onRunFailed: () => { clear(); setGuidance(null); },
     });
-    return () => { sub.unsubscribe(); clear(); };
+    return () => { window.removeEventListener('popstate', updateRoute); sub.unsubscribe(); clear(); };
   }, [agent]);
   function highlight(id) {
     clear();
     const el = findVisibleTarget(id, window.location.pathname);
     if (!el) { setNotice('That option is not visible or available on this screen.'); return; }
-    el.classList.add('pg-highlight');
-    active.current = el;
     setNotice('Highlighted on this page. No action was taken.');
+    disposeHighlight.current = mountHighlight(id, window.location.pathname, el, () => { clear(); setNotice('That option is no longer visible or available on this screen.'); });
   }
   if (!guidance) return null;
   const path = safeNavigation(guidance.navigation?.path);

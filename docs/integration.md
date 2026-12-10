@@ -29,9 +29,19 @@ export const guide = createGuide({
     name: process.env.GUIDE_MODEL_NAME,
     apiKey: process.env.GUIDE_MODEL_KEY,
     baseURL: process.env.GUIDE_MODEL_URL, // optional
-    // structuredOutput: false,          // only for endpoints without tool calling
+    // replyFormat: 'json_schema',       // default for Anthropic; 'tool' default for OpenAI-compatible endpoints
+    // replyFormat: 'text',              // explicit legacy compatibility mode
+    // anthropicEffort: 'low',            // only for a model supporting output_config.effort
   },
-  handoff: { webhookUrl: process.env.GUIDE_HANDOFF_URL },
+  getPageContext: async ({ request, user, route }) => {
+    // Host function: resolve record ownership and state from the signed-in app, never browser claims.
+    const page = await getAuthorizedGuidePage({ request, user, route });
+    if (!page) return { route: null, elementAvailability: {} };
+    return { route: page.path, routeParams: page.routeParams,
+      screenContext: page.safeVisibleValues, elementAvailability: page.verifiedElementAvailability };
+  },
+  handoff: { webhookUrl: process.env.GUIDE_HANDOFF_URL,
+    maskQuestion: (question, context) => maskForSupport(question, context) }, // host-owned masking; absent means omit question
   onEvent: (e) => log('guide', e),        // never contains screen values
 });
 
@@ -58,10 +68,14 @@ To generate dynamic links, return `routeParams` from `getUserContext`, for examp
 
 ## Request and response
 
-The widget posts `{ question, route, anchorsPresent, screenContext, history }`. Only screen fields declared for that page are used; anything else is dropped. No free page text is accepted.
+The widget posts `{ question, route, anchorsPresent, history }`. Route and visible anchors are hints, never permission grants. The HTTP handler ignores browser-provided screen values and record availability. `getPageContext` must resolve the authorized current record and return its actual pathname, raw verified route parameters, declared safe screen values and boolean availability by map element ID. A null/failed resolver cannot authorize a conditional element. Only declared fields are accepted and server-masked. The direct `answer()` API accepts trusted fixture/host inputs for evals; do not expose it as an untrusted endpoint.
+
+For conditional elements, the skill emits `requiresStateCheck` and approved `stateUnavailableReason`. The host supplies `true` or `false` for the exact authorized record; missing or non-boolean state prevents guidance. Plan/role checks remain independent and take precedence. Do not reuse a prior record's availability decisions.
+
+Provider format is a capability contract: Anthropic defaults to native JSON schema (`output_config.format`), OpenAI-compatible endpoints default to a reply tool. Set `replyFormat` to `json_schema`, `tool`, or `text` only if the endpoint supports it; no automatic paid retries. Refusals, truncation, missing/extra tools and provider errors are separate failures, not correct declines. See [Anthropic migration guidance](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide).
 
 The response is `{ status, text, steps, link, handoff }`:
-- `status`: `answered`, `unavailable` (feature not in their plan or role), `unknown`, or `out_of_scope`
+- `status`: `answered`, `unavailable` (known plan, role or record-state restriction), `unknown`, or `out_of_scope`
 - `steps`: elements to highlight, only from an approved task or a single available element
 - `link`: one page the user can open
 - `handoff`: `{ reason, routeTo }` with `routeTo` one of `sales`, `admin`, `support`
@@ -80,7 +94,7 @@ The response is `{ status, text, steps, link, handoff }`:
 | Detected internal names, canaries, paths, identifiers, thresholds or unapproved prices | Reply blocked and logged as `blocked` |
 | Any question about cost | Always offered the sales team |
 
-The checks do not establish claim-level factual support, record-level authorization, trusted screen values, masking before transmission, or prose-only element availability. These remain release blockers. Host authentication and thread ownership must be implemented and tested independently.
+The compiler scopes proven displayed-fact exceptions to their reviewed source. The runtime screens final text and guidance labels against the cited approved sources; an old global `shownFacts` array confers no allowance. Re-approve and rebuild old artifacts. Exact action-label checks catch some prohibited prose; they do not establish semantic claim support or detect every paraphrase. Actual host session, record and thread authorization, correct masking, multi-step follow-along and independent human claim review remain release blockers. Hand-off sends only a mapped route pattern and no question by default; a host-owned `maskQuestion` callback can provide masked text. Full transcript policy/integration remains unverified.
 
 `debug: true` adds the trace and raw model output to responses for evals. Never enable it in production.
 
@@ -102,7 +116,7 @@ npm run e2e
 ```
 To inspect the UI manually, run npm run agent and npm run dev in separate terminals, then visit http://127.0.0.1:5173. Optional local live test: set GUIDE_DEMO_LIVE=1 and GUIDE_MODEL_KEY securely in the agent terminal; the default live model is Claude Sonnet 5.5. Never set the key in Vite/browser env variables. Do not expose the demo to the network.
 
-The tests exercise runtime discovery, server-to-server authentication, actual browser popup rendering, plan restriction, and leak blocking. The sample app has fixed Basic Member identity and fixed page context; it is not a real multi-tenant auth implementation. No raw model stream or autonomous actions. The demo includes allowlisted guidance metadata, user-initiated highlights and approved links; it does not yet synchronize dynamic host state or provide multi-step follow-along. Before real deployment, integrate actual host identity, thread authorization, server-owned entity state, and dynamic screen context.
+The tests exercise runtime discovery, server-to-server authentication, actual browser popup rendering, plan restriction, and leak blocking. The sample app has fixed Basic Member identity but resolves a synthetic authorized invoice record server-side from a route hint; it is not a real multi-tenant auth implementation. No raw model stream or autonomous actions. The demo includes allowlisted guidance metadata, user-initiated highlights and approved links; it demonstrates record-dependent cancellation guidance and revalidates active highlights, but does not yet provide general host state synchronization or multi-step follow-along. Before real deployment, integrate actual host identity, thread authorization, server-owned entity state, and dynamic screen context.
 
 Dependency versions are experimental: CopilotKit packages are pinned to 1.90.2, AG-UI to 1.0.2, and CI verifies package resolution. If these versions are incompatible, report the failure rather than claiming integration success. Dependencies are locked; production adoption still requires a deployment and security review.
 
@@ -110,7 +124,7 @@ References: https://docs.copilotkit.ai/backend/copilot-runtime and https://docs.
 
 ## Guidance increment
 
-The optional AG-UI CUSTOM event carries host-allowlisted guidance metadata only, after validated text. Browser code checks actual visibility, unique target, enabled state and hit testing at user click. A fixed public mapping is used for this synthetic demo, not a general dynamic product map adapter. Navigation accepts only known same-origin routes and the server supplies the record ID. No tool calls or automatic navigation. The demo retains fixed server page context, so cross-page context and multi-step state are still pending. A simple outline avoids an extra overlay dependency for this single-step use case. Browser tests cover the first highlight, disabled anchor and approved link.
+The optional AG-UI CUSTOM event carries host-allowlisted guidance metadata only, after validated text. Browser code checks actual visibility, unique target, enabled state and hit testing at user click. A fixed public mapping is used for this synthetic demo, not a general dynamic product map adapter. Navigation accepts only known same-origin routes and the server supplies the record ID. No tool calls or automatic navigation. A bounded route hint selects one of the synthetic records; real applications must resolve permissions and current state using their own authenticated backend. A separate guide-owned, noninteractive overlay tracks the same target's geometry and is revoked when it changes identity, becomes hidden/disabled/ambiguous/covered/offscreen, or the route changes. No visual marker is stored on the application node; cloning or replacing it cannot inherit guide state. In an SPA, wire the actual router lifecycle to reset guidance and update the route hint. General modal/tab/workflow state and multi-step follow-along still need host integration. A simple outline avoids an extra overlay dependency for this single-step use case. Browser tests cover the first highlight, disabled anchor and approved link.
 
 ## Live browser smoke
 
@@ -121,6 +135,6 @@ Live requests are hard-capped server-side at two calls per process, independent 
 
 ## Host integration boundary
 
-Mount createAgUiHandler({ guide }) at a host-authenticated POST route such as /api/guide-agent. The guide must be configured with trusted getUserContext and debug disabled. The endpoint ignores browser state, tools and forwarded identity. It emits completed validated text and, when a host-owned projector is configured, allowlisted guidance metadata in AG-UI SSE events. For the actual app, use CopilotKit's HttpAgent pointing to that route and its runtime's authentication and thread ownership checks. See [custom agent docs](https://docs.copilotkit.ai/agent-spec/backend/custom-ag-ui-agent) and [authentication](https://docs.copilotkit.ai/auth).
+Mount createAgUiHandler({ guide }) at a host-authenticated POST route such as /api/guide-agent. The guide must be configured with trusted getUserContext and debug disabled. The endpoint ignores browser-provided identity, tools, screen values and entitlement claims. It accepts only a bounded pathname hint, which the host must verify. Use the optional `authorizeThread(request, threadId)` callback in addition to actual runtime session/thread ownership enforcement; the synthetic demo is not a production security model. It emits completed validated text and, when a host-owned projector is configured, allowlisted guidance metadata in AG-UI SSE events. For the actual app, use CopilotKit's HttpAgent pointing to that route and its runtime's authentication and thread ownership checks. See [custom agent docs](https://docs.copilotkit.ai/agent-spec/backend/custom-ag-ui-agent) and [authentication](https://docs.copilotkit.ai/auth).
 
 The synthetic browser tests verify the installed HttpAgent/runtime and CopilotPopup in a disposable app. Before production adoption, pin matching @ag-ui/client and @copilotkit/runtime versions; verify no cross-tenant thread history, no raw output, no model tool execution, and no client-supplied authorization. Add approved link/step metadata only after independently checking live DOM visibility. No production rollout from this synthetic reference implementation.

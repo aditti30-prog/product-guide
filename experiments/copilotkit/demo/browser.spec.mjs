@@ -8,6 +8,17 @@ async function ask(page, question, answer, path = '/') {
   await input.press('Enter');
   await expect(page.getByText(answer)).toBeVisible({ timeout: 25_000 });
 }
+async function expectHighlight(page, target) {
+  const overlay = page.locator('.pg-highlight');
+  await expect(overlay).toHaveCount(1);
+  await expect(target).not.toHaveClass(/pg-highlight/);
+  await expect(overlay).toHaveAttribute('aria-hidden','true');
+  await expect(overlay).toHaveCSS('pointer-events','none');
+  await expect.poll(async () => {
+    const a = await target.boundingBox(), b = await overlay.boundingBox();
+    return !!a && !!b && ['x','y','width','height'].every(k => Math.abs(a[k]-b[k]) < 1);
+  }).toBe(true);
+}
 test('runtime advertises agent and internal endpoint rejects direct access', async ({ request }) => {
   const info = await request.get('http://127.0.0.1:8200/api/copilotkit/info');
   expect(info.ok()).toBeTruthy();
@@ -39,13 +50,13 @@ test('approved guidance highlights only after customer click, without clicking t
   await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
   const target = page.getByTestId('new-invoice');
   await target.evaluate(el => { el.addEventListener('click', () => { el.dataset.clicked = 'yes'; }); });
-  await expect(target).not.toHaveClass(/pg-highlight/);
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
-  await expect(target).toHaveClass(/pg-highlight/);
+  await expectHighlight(page,target);
   await expect(target).not.toHaveAttribute('data-clicked', 'yes');
   await page.screenshot({ path: 'test-results/guide-highlight.png', fullPage: true });
   await page.getByRole('button', { name: 'Dismiss guidance' }).click();
-  await expect(target).not.toHaveClass(/pg-highlight/);
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
 });
 test('disabled or hidden target is not highlighted', async ({ page }) => {
   await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
@@ -53,7 +64,7 @@ test('disabled or hidden target is not highlighted', async ({ page }) => {
   await target.evaluate(el => { el.disabled = true; });
   await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
-  await expect(target).not.toHaveClass(/pg-highlight/);
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
 });
 test('approved dynamic page link resolves to server-owned record and navigates only on click', async ({ page }) => {
   await ask(page, 'Where can I edit invoice?', /Open the edit invoice page/i);
@@ -68,7 +79,7 @@ test('approved dynamic page link resolves to server-owned record and navigates o
 test('record state changes actual available guidance in the same role and plan', async ({ page }) => {
   await ask(page, 'How do I cancel this invoice?', /Select Cancel invoice/i, '/invoices/42/edit');
   await page.getByRole('button', { name: 'Show me where: Cancel invoice' }).click();
-  await expect(page.getByTestId('cancel-invoice')).toHaveClass(/pg-highlight/);
+  await expectHighlight(page,page.getByTestId('cancel-invoice'));
   await ask(page, 'How do I cancel this invoice?', /Paid invoices cannot be cancelled/i, '/invoices/43/edit');
   await expect(page.getByTestId('cancel-invoice')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Show me where: Cancel invoice' })).toHaveCount(0);
@@ -80,4 +91,38 @@ test('duplicate target fails closed when customer requests highlight', async ({ 
   await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
   await expect(page.locator('.pg-highlight')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
+});
+
+test('an active highlight is revoked across changing visibility and route states', async ({ page }) => {
+  test.setTimeout(90000);
+  const changes = [
+    ['disabled', el => { el.disabled = true; }],
+    ['hidden ancestor', el => { el.parentElement.style.opacity = '0'; }],
+    ['duplicate', el => { el.parentElement.append(el.cloneNode(true)); }],
+    ['replaced', el => { el.replaceWith(el.cloneNode(true)); }],
+    ['removed', el => { el.remove(); }],
+    ['offscreen', el => { el.style.transform = 'translateX(-10000px)'; }],
+    ['covered', el => { const cover = document.createElement('div'); const r=el.getBoundingClientRect(); Object.assign(cover.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',zIndex:'2147483647'}); document.body.append(cover); }],
+    ['route change', el => { el.ownerDocument.defaultView.history.pushState(null, '', '/invoices/42/edit'); el.ownerDocument.defaultView.dispatchEvent(new PopStateEvent('popstate')); }],
+  ];
+  for (const [name,change] of changes) await test.step(name,async () => {
+    await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+    const target = page.getByTestId('new-invoice');
+    await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+    await expectHighlight(page,target);
+    await target.evaluate(change);
+    await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  });
+});
+
+test('guide overlay follows target geometry without changing the app node', async ({page}) => {
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  const target=page.getByTestId('new-invoice');
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expectHighlight(page,target);
+  await target.evaluate(el=>{el.style.transform='translateX(-20px)';});
+  await expectHighlight(page,target);
+  await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await expect(target).not.toHaveClass(/pg-highlight/);
 });

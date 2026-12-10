@@ -8,7 +8,7 @@ The longer-term goal is a read-only, in-app guide that helps customers find the 
 
 *Concept video (23 s, [MP4 with sound](docs/media/product-guide-demo.mp4)). The in-app chat and button highlights show the planned full browser experience; the repository includes a synthetic CopilotKit integration demo as well as the setup skill, server handler and eval harness.*
 
-> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](docs/integration.md) and [eval harness](docs/evaluations.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
+> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](docs/integration.md) and [eval harness](docs/evaluations.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; targeted live Sonnet smoke passed, but full independent live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
 
 **Start here:** [External pilot quick-start](docs/pilot/quick-start.md) · [Pilot feedback template](docs/pilot/feedback-template.md).
 
@@ -24,7 +24,7 @@ Run it inside your app's repository with a coding agent that supports skills. Th
 | `map.html` | A read-only, searchable view of the whole map. Edits go into the JSON |
 | `proposed-anchors.patch` | Proposed stable `data-guide-id` attributes, if needed; not applied |
 | `denylist-extra.json` | Internal terms and canaries for screening; keep private |
-| `approval-record.json` | Written only when you approve |
+| `approval-record.json` | Written only when you approve; hashes reviewed artifacts and resolvable evidence |
 | `runtime-map.json`, `denylist.json` | Built after approval; what the guide's server will use |
 
 Existing help docs are optional. The skill drafts FAQ entries from code and UI text, with evidence references and observed/inferred/unknown status. It is designed to describe customer-visible outcomes rather than proprietary mechanisms. Static inspection and text screening can miss context or sensitive details; the owner must verify the result.
@@ -46,7 +46,7 @@ node scripts/approve.mjs <repo>/product-guide --reviewer "Your Name"   # only af
 node scripts/build.mjs <repo>/product-guide
 ```
 
-`approve.mjs` refuses without test results graded against the current map. `build.mjs` refuses to run if the map changed after approval or any outside-repository item lacks a decision.
+`approve.mjs` refuses without test results graded against the current map. `build.mjs` refuses to run if reviewed artifacts or resolvable cited evidence changed after approval, the approval manifest is missing, or an outside-repository item lacks a decision.
 
 ## Server and evals
 
