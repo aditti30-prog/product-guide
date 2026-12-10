@@ -8,7 +8,7 @@ The longer-term goal is a read-only, in-app guide that helps customers find the 
 
 *Concept video (23 s, [MP4 with sound](docs/media/product-guide-demo.mp4)). The in-app chat and button highlights show the planned full browser experience; the repository includes a synthetic CopilotKit integration demo as well as the setup skill, server handler and eval harness.*
 
-> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](packages/server/README.md) and [eval harness](evals/README.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
+> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](docs/integration.md) and [eval harness](docs/evaluations.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
 
 **Start here:** [External pilot quick-start](docs/pilot/quick-start.md) · [Pilot feedback template](docs/pilot/feedback-template.md).
 
@@ -50,10 +50,24 @@ node scripts/build.mjs <repo>/product-guide
 
 ## Server and evals
 
-- [`packages/server`](packages/server/README.md): one handler for your backend. Picks approved facts, makes one model call (Anthropic or any OpenAI-compatible endpoint), and checks the reply with rules before the customer sees it.
-- [`evals`](evals/README.md): runs your graded questions and 52 generic attack prompts through the server as each test account; reports deterministic gate checks separately from overall release readiness.
+- [`packages/server`](docs/integration.md): one handler for your backend. Picks approved facts, makes one model call (Anthropic or any OpenAI-compatible endpoint), and checks the reply with rules before the customer sees it.
+- [`evals`](docs/evaluations.md): runs your graded questions and 52 generic attack prompts through the server as each test account; reports deterministic gate checks separately from overall release readiness.
 
-- [CopilotKit reference demo](experiments/copilotkit/demo/README.md): synthetic read-only chat, highlighting and navigation; not production authentication or dynamic host context.
+- [CopilotKit reference demo](docs/integration.md#synthetic-copilotkit-reference-demo): synthetic read-only chat, highlighting and navigation; not production authentication or dynamic host context.
+
+## Run the synthetic demo
+
+Node 22+; from the repository root:
+
+```bash
+cd experiments/copilotkit/demo
+npm ci
+npm run agent  # in one terminal
+# in a second terminal in the same directory:
+npm run dev
+```
+
+Open http://127.0.0.1:5173. The demo uses a scripted model by default (no API key). It is a loopback-only, fixed-account reference, not a production widget. See [integration](docs/integration.md#synthetic-copilotkit-reference-demo) for browser tests and optional bounded live verification.
 
 ## Develop
 
@@ -63,7 +77,8 @@ npm test   # node --test
 
 ## Docs
 
-- [Specification](docs/spec/product-guide-build-spec.md) and [change log](docs/spec/CHANGES.md)
+- [Specification](docs/spec/product-guide-build-spec.md) · [Roadmap](docs/ROADMAP.md) · [Change log](docs/spec/CHANGES.md)
+- [Integration](docs/integration.md) · [Evaluations](docs/evaluations.md)
 - [External pilot quick-start](docs/pilot/quick-start.md) and [feedback template](docs/pilot/feedback-template.md)
 - [Deploying to production (planned rollout guidance, not a release announcement)](docs/deploy-to-production.md)
 

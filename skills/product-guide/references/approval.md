@@ -1,6 +1,6 @@
 # Review and approval
 
-`product-map.json` is the guide's only source. After approval it is stripped into `runtime-map.json`, and the guide may say nothing beyond it: approved answers word for word, links to mapped pages, highlights on mapped elements, and routing for outside topics. Approval is pinned to the map's exact hash, so any later edit needs fresh approval.
+`product-map.json` is the setup-time source of product facts. After approval it is stripped into `runtime-map.json`. The guide may compose plain-language replies only from approved facts and declared, masked screen context, as specified in §5. The owner approves customer-facing source wording; not every possible model-composed reply. Links, highlights and outside-topic routing are constrained to approved entries. The current approval records the map's exact hash; any map edit needs fresh approval. A complete approval manifest and independent claim-support checks remain release requirements.
 
 The owner reviews three files, each with one job.
 
@@ -16,7 +16,7 @@ The owner reviews three files, each with one job.
 - **Reject** a wrong fact, anything internal, a promise of results or timing, a wrong route, a guessed entry that reads wrong.
 - **Flag** questions they know customers ask that the tests missed. These become test cases.
 
-Coverage is not approved by reading. It is approved by the test results.
+Draft test results help reviewers find gaps; they do not prove coverage. Independently compare the draft against a reference inventory and real customer questions before approving.
 
 ## `decisions.md` structure
 

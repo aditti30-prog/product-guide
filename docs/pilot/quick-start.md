@@ -15,11 +15,11 @@ Do not grant deployment, production database, or unrestricted write permissions.
 
 ## 2. Install
 
-In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below is the tested, merged PR #7 version; the pilot documentation does not change its executable code.
+In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below is the merged PR #12 version, whose consolidation candidate passed 64 Node regression tests on Node 18 and 22 and seven scripted browser tests. The pilot remains static discovery only; no live runtime key is needed.
 
 ```bash
 git clone https://github.com/aditti30-prog/product-guide.git /tmp/product-guide-pilot
-git -C /tmp/product-guide-pilot checkout c3f25166d678969735d505d0029d2b4d193d6d18
+git -C /tmp/product-guide-pilot checkout b006f66f357e7a8c737d56afeecbeae0e740fe76
 git -C /tmp/product-guide-pilot rev-parse HEAD
 
 cd /path/to/your-saas

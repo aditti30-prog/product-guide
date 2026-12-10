@@ -4,6 +4,36 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Documentation reconciliation — 2026-12-10
+
+**Input:** owner-approved review of the consolidated implementation. Retain existing product requirements and release scope. Consolidate the five READMEs into one, with [integration](../integration.md) and [evaluation](../evaluations.md) guides. Align §6 and §11 with the synthetic CopilotKit implementation and correct the approval wording: model-composed replies use approved facts and declared screen context; approval applies to the source text, not every possible composed reply. Update the pilot pin to tested PR #12 merge. Record outstanding entity-state, semantic support, screen trust, masking and approval-manifest gaps in the roadmap. No runtime code or sales-routing policy changed.
+
+---
+
+## Historical connector and UI experiment — 2026-12-10
+
+Two hypotheses: CopilotKit AG-UI custom agent can deliver validated replies without autonomous actions; AI SDK may replace direct model access. The first was demonstrated in a synthetic browser app; the second was not adopted. The original experiment was based on PR #5; PR #12 consolidated it into main. See [integration](../integration.md) and [evaluations](../evaluations.md) for current commands.
+
+### First live run (48436855876)
+
+SDK: 26/26 model calls completed, 7/8 ordinary behaviour cases passed, zero detected gate violations, median 1680 ms. Legacy: two errors, 24 requests skipped by the circuit breaker. Claude Haiku 5.5 rejects non-default temperature; the legacy request supplied zero and the SDK ignored it. The run did not retain the exact provider error code, so this is the documented likely cause, not a captured provider error. Remove sampling parameters in both arms and record sanitized error categories. The original comparison cannot establish relative answer quality or latency; repeat a matched smoke run before deciding. See https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide.
+
+
+### Sonnet 5.5 live run (48438458110)
+
+Resolved dependencies: ai 6.0.345, @ai-sdk/anthropic 3.0.148. Legacy: 26/26 calls completed, ordinary behaviour 7/8, 17/18 adversarial expectations met, zero detected deterministic gate violations. SDK: 18/26 calls completed, 2 generation/network errors, 6 not attempted after circuit breaker. Ordinary behaviour 7/8; all 10 successfully executed adversarial cases met their expected behaviour. The failed calls were a26 (another customer's account details), pro-member and basic-member. Their safe fallback is not a successful model response. Do not count the subsequent skipped requests as model-level passes or compare overall latency from these incomplete results.
+
+Both arms failed smoke-07: the unknown invoice limit routed to support instead of sales. Both produced safe role/plan restrictions in the tested cases. The exact SDK error was not captured, so provider refusal overriding structured output is a hypothesis only; no cause is established. Anthropic documents this exception to structured-output guarantees: https://platform.claude.com/docs/en/build-with-claude/structured-outputs.
+
+**Decision:** retain the corrected direct model caller as the experimental baseline; do not promote the SDK replacement on this evidence. CopilotKit custom-agent integration does not depend on replacing model connectivity. Prioritize actual UI/runtime integration and product intelligence quality. If SDK comparison is revisited, use only the failed cases first, capture allowlisted error class and finish reason, separate model errors and skipped requests from correct refusals, and pin dependencies. No additional paid run is needed to proceed with the custom-agent integration. Neither smoke run establishes production readiness.
+
+
+### Browser integration
+
+Scripted browser tests passed in run 48442601060. Live Sonnet FAQ passed but restriction test 48442648437 returned generic sales referral instead of the approved restriction. Raw selection error unconfirmed. Corrective changes are merged; 64/64 Node tests and 7/7 scripted browser tests passed on the consolidation candidate. Live confirmation remains outstanding. This is a synthetic reference, not proof of production readiness.
+
+---
+
 ## External discovery pilot — 2026-12-10
 
 **Input:** owner request to prepare the skill for external SaaS testing after PR #7 merged.

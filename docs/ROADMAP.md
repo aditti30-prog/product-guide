@@ -13,14 +13,18 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 | Priority | Work | Exit criteria |
 |---|---|---|
 | P0 | Runtime quality and safe routing | Known restricted features explain approved restrictions; cited unresolved topics use correct destination; no raw output or locked steps; all regression and targeted live tests pass. Distinguish fallbacks from successful refusals. |
-| P1 | Dynamic context and navigation | Real host session and thread authorization; server-owned entity state; page and visible element context is allowlisted and cannot confer permission; revalidate guidance on route/state changes. Browser tests cover stale, missing, duplicate and disabled anchors. |
+| P1 | Dynamic context and navigation | Discover conditional rendering/enabling and record-level restrictions; real host session and thread authorization; server-owned entity state; allowlisted page and visible element context cannot confer permission; revalidate guidance on route/state changes. Browser tests cover stale, missing, duplicate and disabled anchors, modals/tabs and record transitions. |
+| P1 | Remaining release blockers | Independent semantic claim support; prose-only restricted/missing-element mentions; trusted/masked screen and handoff values; complete approval manifest; verify all final response paths. Early-return external/unavailable text screening is implemented in PR #12 but not exhaustively verified. |
 | P2 | Discovery and knowledge compiler | Reconciled inventory of routes/screens/roles/entitlements; observed evidence path and source validation; unresolved coverage explicitly reported; no unsupported knowledge compiled as fact; full approval manifest and independent tests. |
+| P2 | Retrieval and independent evaluation | Measure false fallbacks, question-level correctness, retrieval failures and cost against independently written questions; use existing FAQ question forms first, add aliases only for demonstrated misses. No hybrid retrieval without evidence. |
 | P3 | Reuse-first refactor | Evaluate Ajv, search libraries and evaluation frameworks separately against existing fixtures. Keep product-specific guardrails and questions. Adopt only demonstrated improvements with pinned dependencies. |
 | P4 | Automated installation | Coding agent detects framework, generates approved context and anchor integration, reuses official CopilotKit integration guidance, and validates proposed changes before application. No automatic unsafe business actions. |
 | P5 | Independent SaaS validation | Unfamiliar public OSS application with seeded accounts; compare discovery, accuracy, permissions, usefulness and integration effort against an unassisted baseline. No private code without authorization. |
 | P6 | Public release | Reproducible demo, independent eval report, installation docs, known limitations, security review and reviewed PRs. |
 
 ## Current increment
+
+Documentation consolidated after the architecture review: one root README, canonical specification, roadmap, historical log, integration and evaluations guides. Sales offers for why/when remain unchanged pending an explicit product decision. Editable knowledge authoring is deferred until pilot feedback warrants it.
 
 Consolidated regression verification: 64/64 on Node 18 and 22, and 7/7 scripted browser tests passed. Live model confirmation on the consolidated implementation is pending.
 
