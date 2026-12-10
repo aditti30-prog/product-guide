@@ -2,6 +2,8 @@
 
 This guide follows spec v0.5. Commands and package names are illustrative until v0.1 is built.
 
+> **Not a deployment authorization.** The current external pilot is static discovery and draft knowledge review only. Follow the [pilot quick-start](pilot/quick-start.md). Browser integration, claim support, masking and full release gates have not yet been verified; do not deploy this build to customers.
+
 ## Before you start
 
 | Need | Why |
