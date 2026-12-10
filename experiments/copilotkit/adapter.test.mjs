@@ -129,3 +129,17 @@ test('direct providers retain distinct payloads and shared HTTP failure handling
     await assert.rejects(openai(input), /HTTP 429/);
   } finally { globalThis.fetch = original; }
 });
+
+test('AG-UI route hints cannot provide screen values or identity; thread callback can reject', async () => {
+  let hint, requestedThread;
+  const guide = make({ status: 'answered', answer: 'Overdue means the due date has passed.', sources: ['kb-invoice-overdue'] });
+  const handler = createAgUiHandler({ guide, authorizeThread: (_request, id) => { requestedThread = id; return id === 'thread'; }, getGuideContext: (_request, route) => { hint = route; return { route: '/invoices' }; } });
+  const denied = await handler(request({ threadId: 'other-thread', state: { productGuideRoute: '/admin/risk-queue' } }));
+  assert.equal(denied.status, 403);
+  assert.equal(requestedThread, 'other-thread');
+  assert.equal(hint, undefined);
+  const allowed = await handler(request({ state: { productGuideRoute: '/invoices/42/edit', role: 'admin', screenContext: { secret: 'CANARY-7f3a' } } }));
+  assert.equal(allowed.status, 200);
+  assert.equal(hint, '/invoices/42/edit');
+  assert.ok(!JSON.stringify(await events(allowed)).includes('CANARY-7f3a'));
+});

@@ -1,8 +1,9 @@
 // Host-owned public mapping. No selectors, URLs or tool arguments are accepted from the model.
 const targets = Object.freeze({
-  'create-invoice-button': { route: '/invoices', testId: 'new-invoice', label: 'New invoice' },
+  'create-invoice-button': { route: '/invoices', paths: ['/invoices'], testId: 'new-invoice', label: 'New invoice' },
+  'cancel-invoice-button': { route: '/invoices/:id/edit', paths: ['/invoices/42/edit', '/invoices/43/edit'], testId: 'cancel-invoice', label: 'Cancel invoice' },
 });
-const pages = Object.freeze({ '/invoices': 'Invoices', '/invoices/42/edit': 'Edit invoice' });
+const pages = Object.freeze({ '/invoices': 'Invoices', '/invoices/42/edit': 'Edit invoice', '/invoices/43/edit': 'Edit invoice' });
 
 export function projectDemoGuidance({ steps, link }) {
   const highlights = [];
@@ -25,7 +26,7 @@ export function safeNavigation(value) {
 export function findVisibleTarget(id, path, root = document) {
   if (typeof id !== 'string' || !Object.hasOwn(targets, id)) return null;
   const target = targets[id];
-  if (path !== target.route) return null;
+  if (!target.paths.includes(path)) return null;
   const matches = root.querySelectorAll('[data-testid="' + target.testId + '"]');
   if (matches.length !== 1) return null;
   const el = matches[0];

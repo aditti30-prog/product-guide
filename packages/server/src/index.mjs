@@ -61,13 +61,13 @@ export function createGuide(options) {
     let context = {};
     if (getPageContext) {
       try { context = await getPageContext({ request, user: verifiedUser, route: String(body.route ?? '').slice(0, 500) }) ?? {}; }
-      catch { emit({ type: 'context_error' }); }
+      catch { context = { route: null, elementAvailability: {}, anchorsPresent: [] }; emit({ type: 'context_error' }); }
     }
     return json(await answer({
       question: body.question, history: body.history, route: Object.hasOwn(context, 'route') ? context.route : body.route,
       anchorsPresent: context.anchorsPresent ?? body.anchorsPresent,
       screenContext: context.screenContext,
-    }, normaliseUser({ ...verifiedUser, elementAvailability: context.elementAvailability ?? verifiedUser.elementAvailability })));
+    }, normaliseUser({ ...verifiedUser, routeParams: context.routeParams ?? verifiedUser.routeParams, elementAvailability: getPageContext ? context.elementAvailability ?? {} : verifiedUser.elementAvailability })));
   }
 
   async function handoffHandler(request) {

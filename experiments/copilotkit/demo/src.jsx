@@ -4,6 +4,7 @@ import { CopilotKit, CopilotPopup, useAgent } from '@copilotkit/react-core/v2';
 import '@copilotkit/react-core/v2/styles.css';
 import './style.css';
 import { findVisibleTarget, safeNavigation } from './guidance.mjs';
+import { records, recordForPath } from './records.mjs';
 
 function Guidance() {
   const { agent } = useAgent({ agentId: 'default' });
@@ -13,6 +14,8 @@ function Guidance() {
   const clear = () => { active.current?.classList.remove('pg-highlight'); active.current = null; };
   useEffect(() => {
     if (!agent) return;
+    // This is only a navigation hint; the server derives authorization and record state.
+    agent.setState({ ...agent.state, productGuideRoute: window.location.pathname });
     const sub = agent.subscribe({
       onRunStartedEvent: () => { clear(); setGuidance(null); setNotice(''); },
       onCustomEvent: ({ event }) => {
@@ -42,12 +45,13 @@ function Guidance() {
   </aside>;
 }
 function App() {
-  const editing = window.location.pathname === '/invoices/42/edit';
+  const record = recordForPath(window.location.pathname);
+  const editing = !!record;
   return <CopilotKit runtimeUrl="/api/copilotkit" agent="default" useSingleEndpoint={false}>
     <main>
       <p className="eyebrow">PRODUCT GUIDE / SYNTHETIC DEMO</p>
       <header><div><h1>{editing ? 'Edit invoice' : 'Invoices'}</h1><p>Basic plan · Member role · Sample data only</p></div>{!editing && <button data-testid="new-invoice" type="button" onClick={() => { /* synthetic app: no data mutation */ }}>New invoice</button>}</header>
-      <section aria-label="Sample invoices"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Status</th></tr></thead><tbody><tr><td>INV-001</td><td>Example Co.</td><td><span className="status">Overdue</span></td></tr><tr><td>INV-002</td><td>Sample Ltd.</td><td>Paid</td></tr></tbody></table></section>
+      {editing ? <section aria-label="Invoice details"><p>{record.invoice}: {record.status}</p>{record.status !== 'Paid' && <button data-testid="cancel-invoice" type="button">Cancel invoice</button>}</section> : <section aria-label="Sample invoices"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Status</th></tr></thead><tbody>{Object.entries(records).map(([id, row]) => <tr key={id}><td><a href={'/invoices/' + id + '/edit'}>{row.invoice}</a></td><td>{row.customer}</td><td>{row.status}</td></tr>)}</tbody></table></section>}
       <p className="note">The assistant is read-only. Guidance highlights a visible option or offers a reviewed link; you choose what to do.</p>
       <Guidance />
     </main>

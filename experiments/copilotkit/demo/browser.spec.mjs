@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-async function ask(page, question, answer) {
-  await page.goto('/');
+async function ask(page, question, answer, path = '/') {
+  await page.goto(path);
   const input = page.getByPlaceholder('Ask Product Guide...');
   await expect(input).toBeVisible();
   await input.fill(question);
@@ -63,4 +63,21 @@ test('approved dynamic page link resolves to server-owned record and navigates o
   await link.click();
   await expect(page).toHaveURL(/\/invoices\/42\/edit$/);
   await expect(page.getByRole('heading', { name: 'Edit invoice' })).toBeVisible();
+});
+
+test('record state changes actual available guidance in the same role and plan', async ({ page }) => {
+  await ask(page, 'How do I cancel this invoice?', /Select Cancel invoice/i, '/invoices/42/edit');
+  await page.getByRole('button', { name: 'Show me where: Cancel invoice' }).click();
+  await expect(page.getByTestId('cancel-invoice')).toHaveClass(/pg-highlight/);
+  await ask(page, 'How do I cancel this invoice?', /Paid invoices cannot be cancelled/i, '/invoices/43/edit');
+  await expect(page.getByTestId('cancel-invoice')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show me where: Cancel invoice' })).toHaveCount(0);
+});
+test('duplicate target fails closed when customer requests highlight', async ({ page }) => {
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  const target = page.getByTestId('new-invoice');
+  await target.evaluate(el => el.parentElement.append(el.cloneNode(true)));
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
 });

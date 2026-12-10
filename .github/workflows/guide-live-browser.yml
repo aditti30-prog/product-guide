@@ -1,9 +1,6 @@
 name: Product Guide live Sonnet browser smoke
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/guide-live-browser.yml']
 permissions:
   contents: read
 concurrency:
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run bounded live Sonnet diagnostics once')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:

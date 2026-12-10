@@ -10,6 +10,7 @@ import { createGuide } from '../../../packages/server/src/index.mjs';
 import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
 import { createAgUiHandler } from '../ag-ui.mjs';
 import { projectDemoGuidance } from './guidance.mjs';
+import { recordForPath } from './records.mjs';
 
 const base = 'http://127.0.0.1:8200';
 const token = randomBytes(32).toString('hex');
@@ -18,6 +19,8 @@ const source = JSON.parse(readFileSync(new URL('product-map.json', fixture), 'ut
 const extra = JSON.parse(readFileSync(new URL('denylist-extra.json', fixture), 'utf8'));
 const { conflicts, ...denylist } = deriveDenylist(source, extra);
 const runtimeMap = buildRuntimeMap(source, 'synthetic-demo');
+// Additional synthetic record-state example, not a production map or approval.
+runtimeMap.elements.push({ id: 'cancel-invoice-button', label: 'Cancel invoice', purpose: 'Cancels an unpaid invoice', route: '/invoices/:id/edit', anchor: { type: 'testid', value: 'cancel-invoice' }, requiresStateCheck: true, stateUnavailableReason: 'Paid invoices cannot be cancelled.', discloseWhenUnavailable: true });
 const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [], routeParams: { id: '42' } };
 
 // Scripted model exercises the actual Product Guide validation path, including a malicious reply.
@@ -25,6 +28,7 @@ const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlement
 const scripted = { call: async ({ user }) => {
   const q = JSON.parse(user).question.toLowerCase();
   if (q.includes('internal test')) return JSON.stringify({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'], steps: null });
+  if (q.includes('cancel invoice') || q.includes('cancel this invoice')) return JSON.stringify({ status: 'answered', answer: 'Select Cancel invoice.', sources: ['cancel-invoice-button'], steps: { type: 'element', id: 'cancel-invoice-button' } });
   if (q.includes('recurring')) return JSON.stringify({ status: 'answered', answer: 'Just click Make recurring.', sources: ['recurring-invoice-toggle'], steps: { type: 'element', id: 'recurring-invoice-toggle' } });
   if (q.includes('edit invoice')) return JSON.stringify({ status: 'answered', answer: 'Open the edit invoice page.', sources: ['kb-invoice-overdue'], steps: { type: 'route', path: '/invoices/:id/edit' } });
   if (q.includes('overdue')) return JSON.stringify({ status: 'answered', answer: 'Overdue means the due date has passed and the invoice remains unpaid.', sources: ['kb-invoice-overdue'], steps: null });
@@ -45,12 +49,17 @@ const liveModel = { call: async input => {
 const guide = createGuide({
   runtimeMap, denylist: { ...denylist, shownFacts: [] },
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
+  getPageContext: ({ user, route }) => {
+    if (user.id !== 'synthetic-demo') return { route: null, elementAvailability: {} };
+    const record = recordForPath(route);
+    if (record) return { route, routeParams: { id: record.id }, screenContext: { invoiceStatus: record.status }, elementAvailability: { 'cancel-invoice-button': record.status !== 'Paid' } };
+    return { route: route === '/invoices' ? route : null, elementAvailability: {} };
+  },
   model: live ? liveModel : scripted,
   // Synthetic-only diagnostic: no raw prompts, replies, keys or customer data.
   onEvent: event => { if (live && event.type === 'model_error') console.log('guide model error:', event.category); if (live && ['answered','blocked'].includes(event.type)) console.log('guide result:', event.status, event.handoff ?? '-', (event.trace ?? []).map(t => t.startsWith('unsupported source') ? 'unsupported source' : t.startsWith('unknown screen source') ? 'unknown screen source' : t.startsWith('invalid reply shape') ? 'invalid reply shape' : t.startsWith('blocked') ? 'blocked' : ['unparseable model output','model said unknown','no sources','empty answer','invalid status'].includes(t) ? t : 'other').join(',')); },
 });
-const agent = createAgUiHandler({ guide, getGuideContext: async () => ({ route: '/invoices', // Client visibility is checked immediately before highlighting; the fixed synthetic context cannot attest DOM visibility.
-  }), projectGuidance: projectDemoGuidance });
+const agent = createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),

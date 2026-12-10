@@ -41,7 +41,9 @@ export interface GuideOptions {
 }
 
 export interface GuidePageContext {
-  route?: string;
+  route?: string | null;
+  /** Raw route parameters resolved from the authenticated host record. */
+  routeParams?: Record<string, string | string[]>;
   anchorsPresent?: string[];
   screenContext?: Record<string, string | number>;
   elementAvailability?: Record<string, boolean>;

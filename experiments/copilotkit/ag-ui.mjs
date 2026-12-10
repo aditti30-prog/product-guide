@@ -7,16 +7,22 @@ const statuses = new Set(['answered', 'unavailable', 'unknown', 'out_of_scope'])
 
 /** Mount as a separate POST route for CopilotKit's HttpAgent. The guide authenticates the request.
  * getGuideContext is optional, server-owned, and must resolve authorized context from the request.
- * Browser state, tools, context, forwardedProps and claimed identity are deliberately ignored.
+ * Browser identity, tools, context and forwardedProps are ignored. Only a bounded pathname hint
+ * from browser state may reach getGuideContext, which must resolve authorization server-side.
+ * Production hosts must authorize thread ownership before reading or running an agent thread.
  * Optional projectGuidance must be a host-owned allowlist projector. No tool execution or raw output.
  */
-export function createAgUiHandler({ guide, getGuideContext = async () => ({}), projectGuidance = () => null }) {
+export function createAgUiHandler({ guide, getGuideContext = async () => ({}), authorizeThread, projectGuidance = () => null }) {
   if (typeof guide?.handler !== 'function') throw new TypeError('guide.handler required');
   return async (request) => {
     if (request.method !== 'POST') return json('POST only', 405);
     let input;
     try { input = await request.json(); } catch { return json('invalid JSON', 400); }
     if (!validId(input?.threadId) || !validId(input?.runId) || !Array.isArray(input.messages)) return json('invalid run', 400);
+    if (authorizeThread) {
+      try { if (!(await authorizeThread(request, input.threadId))) return json('thread not authorized', 403); }
+      catch { return json('thread not authorized', 403); }
+    }
     const last = input.messages.at(-1);
     if (last?.role !== 'user' || typeof last.content !== 'string' || !last.content.trim()) return json('user question required', 400);
     const question = last.content.trim().slice(0, 500);
@@ -24,13 +30,14 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), p
       .slice(-3).map(m => m.content.slice(0, 500));
     let result;
     try {
-      const ctx = await getGuideContext(request);
+      const hint = typeof input.state?.productGuideRoute === 'string' && input.state.productGuideRoute.length <= 500 ? input.state.productGuideRoute : null;
+      const ctx = await getGuideContext(request, hint);
       // Preserve the actual authenticated request headers, not identity in the AG-UI body.
       const headers = new Headers(request.headers);
       headers.delete('content-length');
       headers.set('content-type', 'application/json');
       const guideRequest = new Request(request.url, { method: 'POST', headers, signal: request.signal,
-        body: JSON.stringify({ question, history, route: ctx?.route, anchorsPresent: ctx?.anchorsPresent, screenContext: ctx?.screenContext }) });
+        body: JSON.stringify({ question, history, route: ctx?.route }) });
       const response = await guide.handler(guideRequest);
       if (!response.ok) return json('guide request rejected', response.status);
       result = await response.json();
