@@ -397,12 +397,12 @@ function validateCore(raw, ctx) {
       const required = task.steps.map((id) => facts.elements.find((e) => e.id === id));
       if (!required.length || required.some((e) => !e)) return fallback('task dependencies missing');
       if (required.some((e) => !stepAllowed(e, map, user))) return fallback('inaccessible task step');
-      steps = required.map(anchorOf);
+      steps = required.map(e => anchorOf(e, map, user));
     } else if (st.type === 'element') {
       const el = facts.elements.find((e) => e.id === st.id);
       if (!el) return fallback(`phantom element ${st.id}`);
       if (!stepAllowed(el, map, user)) return fallback('inaccessible element');
-      steps = [anchorOf(el)];
+      steps = [anchorOf(el, map, user)];
     } else if (st.type === 'route') {
       const r = arr(map.routes).find((entry) => entry.path === st.path);
       const suppliedPaths = new Set([
@@ -469,8 +469,9 @@ function stepAllowed(el, map, user) {
   return !!(el.available && canonical && elementAccess(canonical, user, map).ok);
 }
 
-function anchorOf(el) {
-  return { elementId: el.id, label: el.label, route: el.route, anchor: el.anchor ?? null };
+function anchorOf(el, map, user) {
+  const path = resolveRoute(el.route, user.routeParams);
+  return { elementId: el.id, label: el.label, route: el.route, path: path && findRoute(map,path)?.path === el.route ? path : null, anchor: el.anchor ?? null };
 }
 
 function offerFor(routeTo, t) {

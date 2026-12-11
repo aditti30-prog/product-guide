@@ -4,6 +4,12 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## P0 guidance runtime candidate — 2026-12-11
+
+Reuses the existing validated answer/transport, adds canonical concrete step paths, fresh host authorization and generic approved anchors, target lifecycle/geometry checks and explicit user-controlled step progression. No model-driven selectors or application actions. Reference demo only; no private data, new paid calls or third-party implementation copied.
+
+---
+
 ## Standalone playground — 2026-12-11
 
 Public quick-start and onboarding aligned after PR #16: key-free sample playground, separate own-map discovery/approval and local Q&A paths, updated tested pin, optional live-Q&A feedback. No runtime behavior changed.

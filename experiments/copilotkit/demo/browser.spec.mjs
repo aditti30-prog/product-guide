@@ -99,7 +99,6 @@ test('an active highlight is revoked across changing visibility and route states
     ['disabled', el => { el.disabled = true; }],
     ['hidden ancestor', el => { el.parentElement.style.opacity = '0'; }],
     ['duplicate', el => { el.parentElement.append(el.cloneNode(true)); }],
-    ['replaced', el => { el.replaceWith(el.cloneNode(true)); }],
     ['removed', el => { el.remove(); }],
     ['offscreen', el => { el.style.transform = 'translateX(-10000px)'; }],
     ['covered', el => { const cover = document.createElement('div'); const r=el.getBoundingClientRect(); Object.assign(cover.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',zIndex:'2147483647'}); document.body.append(cover); }],
@@ -125,4 +124,81 @@ test('guide overlay follows target geometry without changing the app node', asyn
   await page.getByRole('button',{name:'Dismiss guidance'}).click();
   await expect(page.locator('.pg-highlight')).toHaveCount(0);
   await expect(target).not.toHaveClass(/pg-highlight/);
+});
+
+test('pending target reappears and replacement is freshly authorized, without auto action',async({page})=>{
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  const target=page.getByTestId('new-invoice');
+  await target.evaluate(el=>{window.savedTarget=el;el.remove();});
+  let checks=0;
+  await page.route('**/api/guidance/authorize',async route=>{checks++;await route.continue();});
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expect(page.getByRole('status').filter({hasText:'has not appeared'})).toBeVisible();
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await page.evaluate(()=>document.querySelector('header').append(window.savedTarget));
+  await expectHighlight(page,target);
+  const before=checks;
+  await target.evaluate(el=>{const next=el.cloneNode(true);next.addEventListener('click',()=>next.dataset.clicked='yes');el.replaceWith(next);});
+  await expect.poll(()=>checks).toBeGreaterThan(before);
+  await expectHighlight(page,target);
+  await expect(target).not.toHaveAttribute('data-clicked','yes');
+  await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+test('context change and a denied fresh grant revoke existing guidance',async({page})=>{
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expectHighlight(page,page.getByTestId('new-invoice'));
+  await page.route('**/api/guidance/authorize',route=>route.fulfill({status:403,body:'null'}));
+  await page.evaluate(()=>window.dispatchEvent(new Event('product-guide.context-change')));
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({hasText:'no longer authorized'})).toBeVisible();
+});
+test('guide can walk an approved three-step task across routes and a conditional tab',async({page})=>{
+  await ask(page,'How do I review invoice details?',/Open the sample invoice, select Details/i);
+  await expect(page.getByText('Step 1 of 3: View invoice')).toBeVisible();
+  await page.getByRole('button',{name:'Show me where: View invoice'}).click();
+  await expectHighlight(page,page.locator('[data-guide-id="view-invoice"]'));
+  await page.getByRole('button',{name:'I completed this step — Next'}).click();
+  await expect(page).toHaveURL(/\/invoices$/);
+  await expect(page.getByText('Step 2 of 3: Details')).toBeVisible();
+  await page.getByRole('link',{name:'Open step screen'}).click();
+  await expect(page).toHaveURL(/\/invoices\/42\/edit$/);
+  await page.getByRole('button',{name:'Show me where: Details'}).click();
+  await expectHighlight(page,page.getByRole('button',{name:'Details',exact:true}));
+  await page.getByRole('button',{name:'Details',exact:true}).click();
+  await expect(page.locator('#invoice-reference')).toBeVisible();
+  await expect(page.getByRole('button',{name:'I completed this step — Next'})).toBeEnabled();
+  await page.getByRole('button',{name:'I completed this step — Next'}).click();
+  await page.getByRole('button',{name:'Show me where: Invoice reference'}).click();
+  await expectHighlight(page,page.locator('#invoice-reference'));
+  await page.getByRole('button',{name:'Finish guidance'}).click();
+  await expect(page.getByText('Guidance completed by you.')).toBeVisible();
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+test('delayed authorization cannot paint a dismissed step or unrelated record',async({page})=>{
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  let release;const gate=new Promise(r=>{release=r});
+  await page.route('**/api/guidance/authorize',async route=>{await gate;try{await route.continue()}catch{}});
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Checking'})).toBeVisible();
+  await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  release();
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+test('placement stays in viewport and avoids target, and all observers dispose on dismissal',async({page})=>{
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  const target=page.getByTestId('new-invoice');
+  await target.evaluate(el=>Object.assign(el.style,{position:'fixed',top:'2px',left:'2px',zIndex:'100'}));
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expectHighlight(page,target);
+  const bubble=page.locator('.pg-guidance-bubble');
+  await expect(bubble).toBeVisible();
+  const b=await bubble.boundingBox(),t=await target.boundingBox(),v=page.viewportSize();
+  expect(b.x).toBeGreaterThanOrEqual(0);expect(b.y).toBeGreaterThanOrEqual(0);
+  expect(b.x+b.width).toBeLessThanOrEqual(v.width);expect(b.y+b.height).toBeLessThanOrEqual(v.height);
+  expect(b.y>=t.y+t.height||b.x>=t.x+t.width||b.x+b.width<=t.x||b.y+b.height<=t.y).toBeTruthy();
+  await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  await target.evaluate(el=>{el.style.top='10px';});
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
 });

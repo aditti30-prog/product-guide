@@ -71,6 +71,8 @@ export interface GuideStep {
   elementId: string;
   label: string;
   route: string;
+  /** Concrete authorized route parameters; null if the destination cannot be resolved. */
+  path: string | null;
   anchor: unknown;
 }
 

@@ -85,11 +85,12 @@ test('Anthropic caller omits deprecated sampling parameters for Haiku 5.5', asyn
 });
 
 test('guidance projection emits only host-allowlisted metadata, never raw selectors', async () => {
-  const { projectDemoGuidance } = await import('./demo/guidance.mjs');
+  const { createGuidancePolicy } = await import('../../packages/server/src/guidance.mjs');
+  const projectDemoGuidance=createGuidancePolicy({runtimeMap,allowPath:p=>p==='/invoices'}).project;
   const guide = make({ status: 'answered', answer: 'Select New invoice.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
   const response = await createAgUiHandler({ guide, projectGuidance: projectDemoGuidance })(request({ messages: [{ role: 'user', content: 'new invoice' }] }));
   const event = (await events(response)).find(e => e.type === 'CUSTOM');
-  assert.deepEqual(event.value.highlights, [{ id: 'create-invoice-button', label: 'New invoice' }]);
+  assert.deepEqual(event.value.highlights, [{ id: 'create-invoice-button', label: 'New invoice', path:'/invoices' }]);
   assert.equal(event.value.navigation, null);
   assert.equal(projectDemoGuidance({ steps: [{ elementId: 'risk-override', route: '/admin/risk-queue' }], link: { path: '//evil.example' } }), null);
   assert.equal(projectDemoGuidance({ steps: [{ elementId: '__proto__', route: '/invoices' }], link: { path: '__proto__' } }), null);

@@ -1,94 +1,148 @@
-// Host-owned public mapping. No selectors, URLs or tool arguments are accepted from the model.
-const targets = Object.freeze({
-  'create-invoice-button': { route: '/invoices', paths: ['/invoices'], testId: 'new-invoice', label: 'New invoice' },
-  'cancel-invoice-button': { route: '/invoices/:id/edit', paths: ['/invoices/42/edit', '/invoices/43/edit'], testId: 'cancel-invoice', label: 'Cancel invoice' },
-});
-const pages = Object.freeze({ '/invoices': 'Invoices', '/invoices/42/edit': 'Edit invoice', '/invoices/43/edit': 'Edit invoice' });
-
-export function projectDemoGuidance({ steps, link }) {
-  const highlights = [];
-  for (const step of Array.isArray(steps) ? steps : []) {
-    if (typeof step?.elementId !== 'string' || !Object.hasOwn(targets, step.elementId)) continue;
-    const target = targets[step.elementId];
-    if (step.route === target.route) highlights.push({ id: step.elementId, label: target.label });
+// Generic, read-only browser guidance. Anchor metadata must come from the
+// authenticated host authorization endpoint, never from a model or the DOM.
+const attributes={testid:'data-testid',id:'id','guide-id':'data-guide-id'};
+const normalize=s=>String(s??'').trim().replace(/\s+/g,' ');
+function roleOf(el) {
+  const explicit=el.getAttribute('role');
+  if(explicit)return explicit.split(/\s+/)[0];
+  const tag=el.tagName.toLowerCase();
+  if(tag==='button'||tag==='input'&&['button','submit','reset'].includes(el.type))return 'button';
+  if(tag==='a'&&el.hasAttribute('href'))return 'link';
+  if(tag==='select')return el.multiple||el.size>1?'listbox':'combobox';
+  if(tag==='textarea')return 'textbox';
+  if(tag==='input')return ['checkbox','radio','range','number'].includes(el.type)?({range:'slider',number:'spinbutton'}[el.type]??el.type):['text','email','tel','url','search','password'].includes(el.type)?'textbox':null;
+  return null;
+}
+// Deliberately limited accessible-name subset; use stable IDs for complex names.
+function nameOf(el) {
+  const refs=el.getAttribute('aria-labelledby');
+  if(refs) {
+    const nodes=refs.trim().split(/\s+/).map(id=>el.ownerDocument.getElementById(id));
+    if(nodes.some(x=>!x))return '';
+    return normalize(nodes.map(x=>x.textContent).join(' '));
   }
-  const navigation = typeof link?.path === 'string' && Object.hasOwn(pages, link.path)
-    ? { path: link.path, label: pages[link.path] } : null;
-  return highlights.length || navigation ? { highlights, navigation } : null;
+  return normalize(el.getAttribute('aria-label')??(el.labels?.length?[...el.labels].map(x=>x.textContent).join(' '):el.tagName==='INPUT'?el.value:el.textContent));
 }
-
-export function safeNavigation(value) {
-  return typeof value === 'string' && Object.hasOwn(pages, value) ? value : null;
-}
-
-// Verify the actual current DOM at the moment of a user-initiated highlight.
-// No click, focus, input, submission, script execution or mutation of business state.
-export function findVisibleTarget(id, path, root = document) {
-  if (typeof id !== 'string' || !Object.hasOwn(targets, id)) return null;
-  const target = targets[id];
-  if (!target.paths.includes(path)) return null;
-  const matches = root.querySelectorAll('[data-testid="' + target.testId + '"]');
-  if (matches.length !== 1) return null;
-  const el = matches[0];
-  if (el.matches(':disabled,[aria-disabled="true"]') || el.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')) return null;
-  const style = el.ownerDocument.defaultView.getComputedStyle(el);
-  // Opacity is not inherited; an invisible ancestor can still win hit testing.
-  for (let parent = el; parent; parent = parent.parentElement) {
-    if (Number(el.ownerDocument.defaultView.getComputedStyle(parent).opacity) === 0) return null;
+export function inspectTarget(anchor,root=document) {
+  if(!anchor||anchor.proposed)return {state:'unconfigured',target:null};
+  const attr=Object.hasOwn(attributes,anchor.type)?attributes[anchor.type]:null;
+  let matches;
+  // Constant selectors plus exact attribute comparisons: no arbitrary CSS execution.
+  if(attr&&typeof anchor.value==='string'&&anchor.value)matches=[...root.querySelectorAll('['+attr+']')].filter(el=>el.getAttribute(attr)===anchor.value);
+  else if(anchor.type==='role'&&anchor.role&&anchor.name)matches=[...root.querySelectorAll('[role],button,a[href],input,textarea,select')].filter(el=>roleOf(el)===anchor.role&&nameOf(el)===normalize(anchor.name));
+  else return {state:'unconfigured',target:null};
+  if(!matches.length)return {state:'missing',target:null};
+  if(matches.length!==1)return {state:'ambiguous',target:null};
+  const el=matches[0],doc=el.ownerDocument,win=doc.defaultView;
+  const result=state=>({state,target:el});
+  if(!el.isConnected)return result('missing');
+  if(el.matches(':disabled,[aria-disabled="true"]')||el.closest('[inert],[aria-disabled="true"]'))return result('disabled');
+  const style=win.getComputedStyle(el);
+  if(el.closest('[hidden],[aria-hidden="true"]')||!el.getClientRects().length||style.visibility!=='visible'||style.display==='none')return result('hidden');
+  for(let p=el;p;p=p.parentElement)if(Number(win.getComputedStyle(p).opacity)===0)return result('hidden');
+  const rect=el.getBoundingClientRect();
+  let left=Math.max(0,rect.left),top=Math.max(0,rect.top),right=Math.min(win.innerWidth,rect.right),bottom=Math.min(win.innerHeight,rect.bottom);
+  // Intersect clipping ancestors; a rendered element can still be outside a scroll pane.
+  for(let p=el.parentElement;p&&p!==doc.body;p=p.parentElement) {
+    const s=win.getComputedStyle(p),r=p.getBoundingClientRect();
+    if(/hidden|clip|scroll|auto/.test(s.overflowX)){left=Math.max(left,r.left+p.clientLeft);right=Math.min(right,r.left+p.clientLeft+p.clientWidth);}
+    if(/hidden|clip|scroll|auto/.test(s.overflowY)){top=Math.max(top,r.top+p.clientTop);bottom=Math.min(bottom,r.top+p.clientTop+p.clientHeight);}
   }
-  if (!el.getClientRects().length || style.visibility !== 'visible' || style.display === 'none' || style.opacity === '0' || style.pointerEvents === 'none') return null;
-  const rect = el.getBoundingClientRect();
-  const win = el.ownerDocument.defaultView;
-  const x = Math.max(0, Math.min(win.innerWidth - 1, rect.left + rect.width / 2));
-  const y = Math.max(0, Math.min(win.innerHeight - 1, rect.top + rect.height / 2));
-  if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= win.innerWidth || rect.top >= win.innerHeight || !el.contains(el.ownerDocument.elementFromPoint(x,y))) return null;
-  return el;
+  if(rect.width<=0||rect.height<=0)return result('hidden');
+  if(right<=left||bottom<=top)return result('offscreen');
+  // Center of the visible intersection must hit the intended element. Fail closed
+  // for an obscured center; never scroll, click or focus the target.
+  if(style.pointerEvents==='none'||!el.contains(doc.elementFromPoint((left+right)/2,(top+bottom)/2)))return result('obstructed');
+  return {state:'visible',target:el,rect:{left,top,width:right-left,height:bottom-top,right,bottom}};
 }
-
-/** The guide owns a separate, noninteractive overlay, not a class on an app node.
- * Cloned or replaced app elements cannot inherit it. Revalidate identity and visibility
- * while active, update geometry, and dispose on invalidation or dismissal. */
-export function mountHighlight(id, path, target, onInvalid) {
-  const doc = target.ownerDocument, win = doc.defaultView;
-  const overlay = doc.createElement('div');
-  overlay.className = 'pg-highlight';
-  overlay.setAttribute('aria-hidden', 'true');
-  let stopped = false, frame = null;
-  const events = ['scroll','resize','popstate','transitionend','animationend'];
-  const observer = new win.MutationObserver(records => {
-    if (records.some(r => r.target !== overlay)) schedule();
+const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+export function bubblePosition(rect,width,height,viewport,obstacles=[]) {
+  const pad=8,gap=12,{width:vw,height:vh}=viewport;
+  if(width>vw-pad*2||height>vh-pad*2)return null;
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const cx=rect.left+(rect.width-width)/2,cy=rect.top+(rect.height-height)/2;
+  const candidates=[[cx,rect.bottom+gap],[cx,rect.top-height-gap],[rect.right+gap,cy],[rect.left-width-gap,cy]];
+  for(const [x,y] of candidates) {
+    const left=clamp(x,pad,vw-width-pad),top=clamp(y,pad,vh-height-pad),b={left,top,right:left+width,bottom:top+height};
+    if(!overlap(b,rect)&&!obstacles.some(r=>overlap(b,r)))return {left,top};
+  }
+  return null;
+}
+const statusText={
+  missing:'Target has not appeared yet.',ambiguous:'More than one matching target was found.',
+  disabled:'The target is disabled.',hidden:'The target is hidden.',offscreen:'The target is outside the visible area. Scroll manually to find it.',
+  obstructed:'The target is covered or cannot receive pointer input.',unconfigured:'No approved anchor is installed.',
+  checking:'Checking whether guidance is still available…',denied:'Guidance is no longer authorized for this screen.',
+  error:'Could not verify guidance. Try again.',route:'Open the approved screen to continue.',
+};
+export function guidanceNotice(state) {
+  return state==='visible'?'Highlighted on this page. No action was taken.':(statusText[state]?'That option is not visible or available on this screen. '+statusText[state]:'');
+}
+// Single active watcher, bounded wait and periodic authorization. Host context
+// changes invalidate immediately via the supplied subscription; DOM changes
+// re-check identity/visibility. A replacement must pass a fresh authorization.
+export function watchGuidance({step,authorize,onState,subscribeContext,root=document,obstacles=()=>[],leaseMs=2000,waitMs=30000}) {
+  const doc=root.ownerDocument??root,win=doc.defaultView;
+  let stopped=false,frame=null,timer=null,deadline=null,request=null,anchor=null,permittedUntil=0,confirmedTarget=null,overlay=null,bubble=null,lastState=null,revision=0,observedTarget=null;
+  const events=['scroll','resize','popstate','transitionend','animationend'];
+  function state(s){if(lastState!==s){lastState=s;onState(s);}}
+  function remove(){overlay?.remove();bubble?.remove();overlay=null;bubble=null;}
+  function stop(){if(stopped)return;stopped=true;revision++;request?.abort();request=null;observer.disconnect();resize.disconnect();unsubscribe?.();for(const e of events)win.removeEventListener(e,schedule,true);if(frame!==null)win.cancelAnimationFrame(frame);win.clearTimeout(timer);win.clearTimeout(deadline);remove();}
+  function fail(s){stop();state(s);}
+  function schedule(){if(!stopped&&frame===null)frame=win.requestAnimationFrame(check);}
+  function paint(result){
+    if(!overlay){overlay=doc.createElement('div');overlay.className='pg-highlight';overlay.setAttribute('aria-hidden','true');doc.body.append(overlay);}
+    if(!bubble){bubble=doc.createElement('div');bubble.className='pg-guidance-bubble';bubble.textContent=step.label;bubble.setAttribute('aria-hidden','true');doc.body.append(bubble);}
+    for(const key of ['left','top','width','height']){const value=result.rect[key]+'px';if(overlay.style[key]!==value)overlay.style[key]=value;}
+    const b=bubble.getBoundingClientRect(),pos=bubblePosition(result.rect,b.width,b.height,{width:win.innerWidth,height:win.innerHeight},obstacles());
+    const visibility=pos?'visible':'hidden';if(bubble.style.visibility!==visibility)bubble.style.visibility=visibility;
+    if(pos)for(const key of ['left','top']){const v=pos[key]+'px';if(bubble.style[key]!==v)bubble.style[key]=v;}
+    state('visible');
+  }
+  async function verify(expectedTarget=null){
+    if(stopped||request)return;
+    remove();state('checking');
+    const version=++revision,controller=new AbortController();request=controller;
+    const timeout=win.setTimeout(()=>controller.abort(),5000);
+    try{
+      const grant=await authorize(step,controller.signal);
+      if(stopped||version!==revision)return;
+      if(win.location.pathname!==step.path){fail('route');return;}
+      if(!grant||grant.id!==step.id||grant.path!==step.path||!grant.anchor){fail('denied');return;}
+      anchor=grant.anchor;permittedUntil=Date.now()+leaseMs;
+      const current=inspectTarget(anchor,root);
+      confirmedTarget=current.state==='visible'?current.target:null;
+      // If target changed during verification, re-check rather than inheriting a stale grant.
+      if(expectedTarget&&current.state==='visible'&&current.target!==expectedTarget){confirmedTarget=null;permittedUntil=0;}
+      win.clearTimeout(timer);timer=win.setTimeout(()=>{permittedUntil=0;schedule();},leaseMs);
+    }catch{if(!stopped&&version===revision){fail('error');return;}}
+    finally{win.clearTimeout(timeout);if(version===revision)request=null;}
+    schedule();
+  }
+  function invalidate(){
+    if(stopped)return;
+    revision++;request?.abort();request=null;permittedUntil=0;confirmedTarget=null;remove();schedule();
+  }
+  function check(){
+    frame=null;if(stopped)return;
+    if(win.location.pathname!==step.path){fail('route');return;}
+    if(!anchor||Date.now()>=permittedUntil){verify();return;}
+    const result=inspectTarget(anchor,root);
+    if(result.target!==observedTarget){if(observedTarget)resize.unobserve(observedTarget);observedTarget=result.target;if(observedTarget)resize.observe(observedTarget);}
+    if(result.state!=='visible'){remove();confirmedTarget=null;state(result.state);return;}
+    if(result.target!==confirmedTarget){verify(result.target);return;}
+    paint(result);
+  }
+  const observer=new win.MutationObserver(records=>{
+    if(records.some(r=>r.target!==overlay&&r.target!==bubble&&!(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n===overlay||n===bubble||n.nodeType===1&&n.classList.contains('pg-highlight')||n.nodeType===1&&n.classList.contains('pg-guidance-bubble')))))schedule();
   });
-  const resize = new win.ResizeObserver(schedule);
-  function stop() {
-    if (stopped) return;
-    stopped = true;
-    observer.disconnect();
-    resize.disconnect();
-    for (const event of events) win.removeEventListener(event, schedule, true);
-    if (frame !== null) win.cancelAnimationFrame(frame);
-    overlay.remove();
-  }
-  function check() {
-    frame = null;
-    if (stopped) return;
-    if (win.location.pathname !== path || findVisibleTarget(id, path, doc) !== target || !overlay.isConnected) {
-      stop();
-      onInvalid();
-      return;
-    }
-    const rect = target.getBoundingClientRect();
-    for (const key of ['left','top','width','height']) {
-      const value = rect[key] + 'px';
-      if (overlay.style[key] !== value) overlay.style[key] = value;
-    }
-  }
-  function schedule() {
-    if (!stopped && frame === null) frame = win.requestAnimationFrame(check);
-  }
-  doc.body.append(overlay);
-  observer.observe(doc.documentElement,{subtree:true,childList:true,attributes:true});
-  resize.observe(target);
-  for (const event of events) win.addEventListener(event,schedule,true);
-  check();
+  const resize=new win.ResizeObserver(schedule);
+  const unsubscribe=subscribeContext?.(invalidate);
+  observer.observe(doc.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});
+  resize.observe(doc.documentElement);
+  for(const e of events)win.addEventListener(e,schedule,true);
+  // Bound pending discovery, but an actively displayed target may continue until dismissed.
+  deadline=win.setTimeout(()=>{if(lastState!=='visible')fail(lastState==='checking'?'error':lastState??'missing');},waitMs);
+  verify();
   return stop;
 }
