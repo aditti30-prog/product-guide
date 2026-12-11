@@ -14,12 +14,18 @@ test('approved-map playground works through actual CopilotKit popup and isolates
   await ask('What does overdue mean?');
   await expect(page.getByTestId('guide-status')).toHaveText('answered');
   await expect(page.getByText(/kb-invoice-overdue/).first()).toBeVisible();
+  await expect(page.getByTestId('history-count')).toHaveText('0');
+  await ask('What about a reminder?');
+  await expect(page.getByTestId('history-count')).toHaveText('1');
   await page.getByLabel('Synthetic scenario').selectOption('paid');
   await expect(page.getByText('/invoices/43/edit',{exact:true})).toBeVisible();
   await expect(page.getByTestId('guide-status')).toHaveCount(0);
   await ask('How do I cancel this invoice?');
   // Offline fake picks a retrieved fact; this test checks transport and scenario controls, not real-model quality.
   await expect(page.getByRole('heading',{name:'Validation decisions'})).toBeVisible();
+  await expect(page.getByTestId('history-count')).toHaveText('0');
   await page.getByRole('button',{name:'New conversation'}).click();
   await expect(page.getByTestId('guide-status')).toHaveCount(0);
+  await ask('What does overdue mean?');
+  await expect(page.getByTestId('history-count')).toHaveText('0');
 });

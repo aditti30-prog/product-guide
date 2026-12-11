@@ -56,8 +56,10 @@ test('same guide engine enforces simulated record state, isolates history and pr
     assert.match(unpaid,/Select Cancel invoice/);
     assert.match(unpaid,/"status":"answered"/);
     assert.deepEqual(prompts[1].earlierQuestions,[]);
-    await ask('unpaid');assert.deepEqual(prompts[2].earlierQuestions,['How do I cancel this invoice?']);
-    await ask('unpaid','Bearer test','two');assert.deepEqual(prompts[3].earlierQuestions,[]);
+    const followUp=await (await ask('unpaid')).text();assert.deepEqual(prompts[2].earlierQuestions,['How do I cancel this invoice?']);
+    assert.match(followUp,/"historyCount":1/);
+    const reset=await (await ask('unpaid','Bearer test','two')).text();assert.deepEqual(prompts[3].earlierQuestions,[]);
+    assert.match(reset,/"historyCount":0/);
     assert.ok(!unpaid.includes('"raw"')&&!unpaid.includes('CANARY-7f3a')&&!unpaid.includes('"anchor"'));
     assert.ok(!JSON.stringify(playground.config).includes('risk-override'));
   }finally{f.cleanup()}

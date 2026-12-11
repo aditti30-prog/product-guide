@@ -84,7 +84,7 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
     try {
       const answer=await guide.answer({ ...scenario.input, question:body.question, history },scenario.user);
       entry.history=[...history,body.question].slice(-3);
-      return json(answer);
+      return json({ ...answer, playgroundHistoryCount:history.length });
     } finally { entry.pending=false; }
   };
   const projectDiagnostics = result => {
@@ -98,7 +98,7 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
       const prefix = ['unsupported source','unknown screen source','invalid reply shape','phantom task','phantom element','phantom or inaccessible page','link dropped','anchor missing on page','blocked'].find(x=>t.startsWith(x));
       return prefix ?? (['unparseable model output','model said unknown','no sources','empty answer','invalid status','pricing question: sales offered','outside-repository topic without approved answer','inaccessible task step','inaccessible element','unavailable without an unavailable feature','model presented an unavailable feature as available; overridden'].includes(t)?t:'other validation decision');
     });
-    return { status:result.status, handoff:result.handoff, modelError:result.debug?.modelError ?? null,
+    return { status:result.status, handoff:result.handoff, modelError:result.debug?.modelError ?? null, historyCount:result.playgroundHistoryCount,
       retrieved:ids.map(id=>{ const f=facts.get(id);return {id,summary:f.label??f.title??f.what??f.questions?.[0]??id}; }),
       cited, otherCitationCount:sources.length-sources.filter(id=>typeof id==='string' && supplied.has(id)).length, trace,
       steps:(result.steps??[]).map(s=>({label:s.label,route:s.route})), link:result.link ? {label:result.link.label,path:result.link.path}:null };

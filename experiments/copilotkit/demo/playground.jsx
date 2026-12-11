@@ -21,6 +21,7 @@ function Diagnostics({ scenario, session }) {
       <h2>Developer diagnostics</h2>
       {!result?<p>Ask a question in the chat to inspect the validated response.</p>:<>
         <p><strong>Status:</strong> <span data-testid="guide-status">{result.status}</span></p>
+        <p>Earlier questions in context: <span data-testid="history-count">{result.historyCount}</span></p>
         {result.modelError&&<p role="alert">Model error: {result.modelError}</p>}
         <h3>Retrieved facts</h3>
         {result.retrieved.length?<ul>{result.retrieved.map(f=><li key={f.id}>{f.summary} <code>{f.id}</code></li>)}</ul>:<p>None</p>}
