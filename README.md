@@ -8,9 +8,20 @@ The guide only answers from a **product map built from your own codebase**. A co
 
 *Concept video (23 s, [MP4 with sound](docs/media/product-guide-demo.mp4)). The in-app chat and button highlights show the planned full browser experience; the repository includes a synthetic CopilotKit integration demo as well as the setup skill, server handler and eval harness.*
 
-> **Status: early access — discovery pilot.** The setup skill, review and approval workflow, [server handler](docs/integration.md) and [eval harness](docs/evaluations.md) are available. External teams can test static discovery on an authorized development copy. Browser integration is experimental; targeted live Sonnet smoke passed, but full independent live-model and end-to-end release gates remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
+> **Status: early access — discovery and standalone Q&A testing.** Anyone can run the open-source skill and local playground on an authorized SaaS checkout. No dashboard integration or deployment is needed. The playground is a single-developer simulator; full independent live-model accuracy and production integration remain unverified. Do not deploy to customers or treat generated knowledge as approved without review.
 
-**Start here:** [External pilot quick-start](docs/pilot/quick-start.md) · [Pilot feedback template](docs/pilot/feedback-template.md).
+## Choose how to try Product Guide
+
+| Goal | Start here |
+|---|---|
+| Try the playground without your own app or a model API key | [Run the sample playground](#try-the-sample-playground) |
+| Generate and review a product map from your own code | [Discovery quick-start](docs/pilot/quick-start.md) |
+| Ask real model questions against your own reviewed map | [Standalone playground setup](docs/integration.md#standalone-playground) |
+| See how in-app chat and highlighting could work | [Synthetic dashboard demo](#run-the-synthetic-demo) |
+
+The playground uses the same Product Guide runtime as the in-app demo. Select a synthetic customer role, plan and screen state, ask questions in the chat, and inspect retrieved facts, citations and validation outcomes. No real customer data or target application changes are needed.
+
+[Share anonymized pilot feedback](docs/pilot/feedback-template.md).
 
 ## What the skill produces
 
@@ -69,9 +80,27 @@ npm run dev
 
 Open http://127.0.0.1:5173. The demo uses a scripted model by default (no API key). It is a loopback-only, fixed-account reference, not a production widget. See [integration](docs/integration.md#synthetic-copilotkit-reference-demo) for browser tests and optional bounded live verification.
 
+## Try the sample playground
+
+Node 22+ and npm. From a terminal:
+
+```bash
+git clone https://github.com/aditti30-prog/product-guide.git
+cd product-guide/experiments/copilotkit/demo
+npm ci
+node playground-fixture.mjs
+```
+
+In a second terminal, from the same demo directory, run `npm run dev`. Open http://127.0.0.1:5173/playground. Ask "What does overdue mean?" and change the synthetic scenario. This sample uses a temporary, approved test fixture and a scripted model; it does not require an API key or demonstrate live-model answer quality. Stop both terminals when done.
+
 ## Test your own map without deployment
 
-Use the [standalone playground](docs/integration.md#standalone-playground) to ask questions against a reviewed map with simulated user and screen scenarios. No SaaS source edits or deployment required. This developer-only tool reuses the same runtime and CopilotKit popup; its diagnostics are not customer-facing.
+1. Generate a draft map with the [skill](docs/pilot/quick-start.md).
+2. Independently review and explicitly approve it.
+3. Define synthetic test scenarios using the reviewed map's actual roles, plans, entitlements and routes.
+4. Start the [standalone playground](docs/integration.md#standalone-playground) in scripted or live-model mode.
+
+No SaaS source edits or deployment are required. Use your own authorized model credentials or compatible local endpoint for live Q&A; external inference may transmit approved product facts and questions to the provider. Keep maps and scenarios outside the public Product Guide checkout. Diagnostics are for local developer use only.
 
 ## Develop
 

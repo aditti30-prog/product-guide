@@ -143,7 +143,23 @@ The synthetic browser tests verify the installed HttpAgent/runtime and CopilotPo
 
 Test a reviewed product map without installing anything in your SaaS app. The standalone mode is a **local, single-developer simulator**, not a multi-user hosted product. Do not expose it over a network or use real records, credentials or customer data. External model calls send retrieved approved product facts, synthetic context and questions to the configured provider; obtain your organization's authorization first. The playground never calls the hand-off webhook, navigates the target app or highlights real UI.
 
-1. Follow the [pilot quick-start](pilot/quick-start.md) to generate a fresh draft map in an authorized checkout. Independently review it, resolve outside topics, record graded tests and explicitly approve with the existing skill. The playground reruns the existing build gate on startup; stale or absent approval fails. Only the generated runtime files are rewritten. Restart after map/approval changes.
+### Try the sample first
+
+Follow the [sample playground quick-start](../README.md#try-the-sample-playground) to launch the local synthetic fixture without a model key or your own code. The sample is scripted, not an answer-quality evaluation.
+
+### Use your own product map
+
+1. Follow the [pilot quick-start](pilot/quick-start.md) to generate a fresh draft map in an authorized checkout. Independently review it, resolve outside topics and re-grade affected tests. Only after explicit owner approval, run these commands from the target SaaS root (assuming the Claude Code installation in the quick-start):
+
+   ```bash
+   node .claude/skills/product-guide/scripts/validate.mjs product-guide/product-map.json
+   node .claude/skills/product-guide/scripts/scan.mjs product-guide/product-map.json --extra product-guide/denylist-extra.json
+   node .claude/skills/product-guide/scripts/check-tests.mjs product-guide --record
+   node .claude/skills/product-guide/scripts/render.mjs product-guide
+   node .claude/skills/product-guide/scripts/approve.mjs product-guide --reviewer "Your Name"
+   ```
+
+   Do not proceed if checks fail. The playground reruns the existing build gate on startup; stale or absent approval fails. Only the generated runtime files are rewritten by the compiler. Restart after map/approval changes.
 2. Create a local JSON file of synthetic scenarios **outside the public Product Guide repository**, using the reviewed map's actual routes, role/plan/entitlement values and conditional element IDs. Example for the synthetic invoicing fixture:
 
 ```json

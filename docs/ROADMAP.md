@@ -1,6 +1,6 @@
 # Product Guide — development roadmap
 
-Updated 2026-12-10. This is an engineering plan, not a production readiness claim. Main is the canonical branch after [PR #12](https://github.com/aditti30-prog/product-guide/pull/12). The earlier experiment is consolidated; the demo remains synthetic.
+Updated 2026-12-11. This is an engineering plan, not a production readiness claim. Main is the canonical branch after [PR #12](https://github.com/aditti30-prog/product-guide/pull/12). The earlier experiment is consolidated; the demo remains synthetic.
 
 ## Evidence and decisions
 
@@ -31,7 +31,7 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 
 ## Current increment
 
-Standalone playground: approved-map loader and local synthetic scenario contract, existing runtime and CopilotKit popup, explicit developer diagnostics. No Airshelf deployment or private files in the public repository. Real SaaS discovery and answer-quality testing still require authorized local input.
+Standalone playground: approved-map loader, synthetic scenario contract, existing runtime and CopilotKit popup, explicit developer diagnostics. Merged in [PR #16](https://github.com/aditti30-prog/product-guide/pull/16) at `95cec0a`. Candidate verification: [84/84 Node 18/22 regressions](https://github.com/aditti30-prog/product-guide/actions/runs/48678485458), [11/11 dashboard browser tests and 1/1 playground browser test](https://github.com/aditti30-prog/product-guide/actions/runs/48678485336). Public users can run the sample without a model key or test their own approved map locally. No target deployment or private files in this repository. Independent SaaS discovery and live answer-quality testing remain outstanding.
 
 Documentation consolidated after the architecture review: one root README, canonical specification, roadmap, historical log, integration and evaluations guides. Sales offers for why/when remain unchanged pending an explicit product decision. Editable knowledge authoring is deferred until pilot feedback warrants it.
 
