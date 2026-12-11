@@ -5,6 +5,7 @@ import '@copilotkit/react-core/v2/styles.css';
 import './style.css';
 import { findVisibleTarget, safeNavigation, mountHighlight } from './guidance.mjs';
 import { records, recordForPath } from './records.mjs';
+import { Playground } from './playground.jsx';
 
 function Guidance() {
   const { agent } = useAgent({ agentId: 'default' });
@@ -61,4 +62,4 @@ function App() {
   </CopilotKit>;
 }
 if (window.location.pathname === '/') window.history.replaceState(null, '', '/invoices');
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(window.location.pathname === '/playground' ? <Playground /> : <App />);

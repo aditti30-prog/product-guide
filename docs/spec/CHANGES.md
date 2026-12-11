@@ -4,6 +4,12 @@ This log records every decision and change to the specification, why it was made
 
 ---
 
+## Standalone playground — 2026-12-11
+
+Local developer mode loads an arbitrary approved map through the existing compiler, simulates explicit customer roles/plans/record states, and uses the existing guide and CopilotKit transport. An opt-in diagnostic event exposes only selected approved fact IDs, citations and sanitized decisions, not raw replies or private denylist. No target app actions, network deployment or paid CI. The synthetic fixture exercises approval, validation, scenario separation and real browser transport. See [integration](../integration.md#standalone-playground).
+
+---
+
 ## Contract and boundary hardening — 2026-12-10
 
 - Root cause: live Sonnet requests rejected with HTTP 400 (48524322225); Anthropic's migration guide explicitly disallows forced tool choice for Sonnet 5.5. Use native JSON schema by default for Anthropic, explicit supported legacy formats for other endpoints; test refusals, truncation, duplicate/unknown/missing tools and HTTP errors. Keep the one-call contract. Bounded live run 48526107303 passed both cases.

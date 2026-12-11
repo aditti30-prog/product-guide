@@ -12,7 +12,7 @@ const statuses = new Set(['answered', 'unavailable', 'unknown', 'out_of_scope'])
  * Production hosts must authorize thread ownership before reading or running an agent thread.
  * Optional projectGuidance must be a host-owned allowlist projector. No tool execution or raw output.
  */
-export function createAgUiHandler({ guide, getGuideContext = async () => ({}), authorizeThread, projectGuidance = () => null }) {
+export function createAgUiHandler({ guide, getGuideContext = async () => ({}), authorizeThread, projectGuidance = () => null, projectDiagnostics }) {
   if (typeof guide?.handler !== 'function') throw new TypeError('guide.handler required');
   return async (request) => {
     if (request.method !== 'POST') return json('POST only', 405);
@@ -31,13 +31,14 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
     let result;
     try {
       const hint = typeof input.state?.productGuideRoute === 'string' && input.state.productGuideRoute.length <= 500 ? input.state.productGuideRoute : null;
-      const ctx = await getGuideContext(request, hint);
+      const scenarioHint = validId(input.state?.productGuideScenario) ? input.state.productGuideScenario : null;
+      const ctx = await getGuideContext(request, hint, scenarioHint, input.threadId);
       // Preserve the actual authenticated request headers, not identity in the AG-UI body.
       const headers = new Headers(request.headers);
       headers.delete('content-length');
       headers.set('content-type', 'application/json');
       const guideRequest = new Request(request.url, { method: 'POST', headers, signal: request.signal,
-        body: JSON.stringify({ question, history, route: ctx?.route }) });
+        body: JSON.stringify({ question, history: ctx?.resetHistory ? [] : history, route: ctx?.route, scenario: ctx?.scenario }) });
       const response = await guide.handler(guideRequest);
       if (!response.ok) return json('guide request rejected', response.status);
       result = await response.json();
@@ -50,6 +51,9 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
     if (result.status === 'answered') {
       try { guidance = await projectGuidance({ steps: result.steps, link: result.link, text: result.text }); } catch {}
     }
+    let diagnostics = null;
+    // Explicit opt-in for the local developer playground only. Production adapter never emits debug.
+    if (projectDiagnostics) { try { diagnostics = await projectDiagnostics(result); } catch {} }
     const { threadId, runId } = input;
     const messageId = randomUUID();
     const events = [
@@ -58,6 +62,7 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
       { type: 'TEXT_MESSAGE_CONTENT', messageId, delta: result.text },
       { type: 'TEXT_MESSAGE_END', messageId },
       ...(guidance ? [{ type: 'CUSTOM', name: 'product-guide.guidance', value: guidance }] : []),
+      ...(diagnostics ? [{ type: 'CUSTOM', name: 'product-guide.diagnostics', value: diagnostics }] : []),
       { type: 'RUN_FINISHED', threadId, runId },
     ];
     return new Response(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join(''), {

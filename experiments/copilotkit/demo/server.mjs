@@ -11,6 +11,8 @@ import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/s
 import { createAgUiHandler } from '../ag-ui.mjs';
 import { projectDemoGuidance } from './guidance.mjs';
 import { recordForPath } from './records.mjs';
+import { loadApprovedMap, createPlayground } from './playground.mjs';
+import { fakeModel } from '../../../evals/run-evals.mjs';
 
 const base = 'http://127.0.0.1:8200';
 const token = randomBytes(32).toString('hex');
@@ -59,7 +61,30 @@ const guide = createGuide({
   // Synthetic-only diagnostic: no raw prompts, replies, keys or customer data.
   onEvent: event => { if (live && event.type === 'model_error') console.log('guide model error:', event.category); if (live && ['answered','blocked'].includes(event.type)) console.log('guide result:', event.status, event.handoff ?? '-', (event.trace ?? []).map(t => t.startsWith('unsupported source') ? 'unsupported source' : t.startsWith('unknown screen source') ? 'unknown screen source' : t.startsWith('invalid reply shape') ? 'invalid reply shape' : t.startsWith('blocked') ? 'blocked' : ['unparseable model output','model said unknown','no sources','empty answer','invalid status'].includes(t) ? t : 'other').join(',')); },
 });
-const agent = createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
+let playground = null;
+if (process.env.GUIDE_PLAYGROUND_DIR) {
+  if (!process.env.GUIDE_PLAYGROUND_SCENARIOS) throw Error('Set GUIDE_PLAYGROUND_SCENARIOS to a local synthetic scenario JSON file');
+  const maps = loadApprovedMap(process.env.GUIDE_PLAYGROUND_DIR);
+  const offline = process.env.GUIDE_PLAYGROUND_OFFLINE === '1';
+  if (!offline && !process.env.GUIDE_MODEL_KEY && !process.env.GUIDE_MODEL_URL) throw Error('Explicit model key or local endpoint required');
+  const provider = process.env.GUIDE_MODEL_PROVIDER ?? 'anthropic';
+  if (!['anthropic','openai'].includes(provider)) throw Error('Unsupported GUIDE_MODEL_PROVIDER');
+  if (!offline && provider === 'openai' && !process.env.GUIDE_MODEL_NAME) throw Error('Set GUIDE_MODEL_NAME for OpenAI-compatible endpoints');
+  const budget = Number(process.env.GUIDE_PLAYGROUND_MAX_CALLS ?? 30);
+  if (!Number.isInteger(budget) || budget < 1 || budget > 500) throw Error('Playground budget must be 1–500 calls per process');
+  const model = offline ? fakeModel('honest',maps.denylist) : {
+    provider, name:process.env.GUIDE_MODEL_NAME ?? 'claude-sonnet-5-5', apiKey:process.env.GUIDE_MODEL_KEY,
+    baseURL:process.env.GUIDE_MODEL_URL, replyFormat:process.env.GUIDE_MODEL_REPLY_FORMAT,
+    ...(provider==='anthropic' ? { maxOutputTokens:2000, timeoutMs:30000 } : {})
+  };
+  const invoke = makeModelCaller(model);
+  let calls=0;
+  playground = createPlayground({ ...maps, scenarios:JSON.parse(readFileSync(process.env.GUIDE_PLAYGROUND_SCENARIOS,'utf8')), token,
+    mode:offline?'Offline scripted — not model quality':('Live '+provider+' · '+budget+' calls per server process'),
+    model:{call:async input=>{ if (calls>=budget) throw Error('Playground call budget exhausted'); calls++; return invoke(input); }} });
+}
+const agent = playground ? createAgUiHandler({ guide:playground.guide, getGuideContext:playground.getGuideContext, projectDiagnostics:playground.projectDiagnostics })
+  : createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),
@@ -71,8 +96,10 @@ const handler = createCopilotRuntimeHandler({ runtime, basePath: '/api/copilotki
 const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://localhost:5173', base]);
 const server = createServer(async (req, res) => {
   try {
+    if (!['127.0.0.1:8200','127.0.0.1:5173','localhost:5173','localhost:8200'].includes(req.headers.host)) { res.writeHead(403).end(); return; }
     if (req.headers.origin && !allowedOrigins.has(req.headers.origin)) { res.writeHead(403).end(); return; }
     const path = new URL(req.url, base).pathname;
+    if (path === '/api/playground/config') { if (!playground || req.method!=='GET') { res.writeHead(404).end(); return; } res.writeHead(200, {'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(playground.config)); return; }
     if (path === '/health') { res.writeHead(200).end('ok'); return; }
     if (path !== '/internal/guide-agent' && path !== '/api/copilotkit' && !path.startsWith('/api/copilotkit/')) { res.writeHead(404).end(); return; }
     if (path === '/internal/guide-agent' && req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401).end(); return; }
@@ -93,4 +120,4 @@ const server = createServer(async (req, res) => {
     else res.end();
   } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
 });
-server.listen(8200, '127.0.0.1', () => console.log('Synthetic Product Guide demo ready; model=' + (live ? 'live' : 'scripted')));
+server.listen(8200, '127.0.0.1', () => console.log(playground ? 'Local Product Guide playground ready; '+playground.config.mode : 'Synthetic Product Guide demo ready; model=' + (live ? 'live' : 'scripted')));

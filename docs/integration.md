@@ -138,3 +138,38 @@ Live requests are hard-capped server-side at two calls per process, independent 
 Mount createAgUiHandler({ guide }) at a host-authenticated POST route such as /api/guide-agent. The guide must be configured with trusted getUserContext and debug disabled. The endpoint ignores browser-provided identity, tools, screen values and entitlement claims. It accepts only a bounded pathname hint, which the host must verify. Use the optional `authorizeThread(request, threadId)` callback in addition to actual runtime session/thread ownership enforcement; the synthetic demo is not a production security model. It emits completed validated text and, when a host-owned projector is configured, allowlisted guidance metadata in AG-UI SSE events. For the actual app, use CopilotKit's HttpAgent pointing to that route and its runtime's authentication and thread ownership checks. See [custom agent docs](https://docs.copilotkit.ai/agent-spec/backend/custom-ag-ui-agent) and [authentication](https://docs.copilotkit.ai/auth).
 
 The synthetic browser tests verify the installed HttpAgent/runtime and CopilotPopup in a disposable app. Before production adoption, pin matching @ag-ui/client and @copilotkit/runtime versions; verify no cross-tenant thread history, no raw output, no model tool execution, and no client-supplied authorization. Add approved link/step metadata only after independently checking live DOM visibility. No production rollout from this synthetic reference implementation.
+
+## Standalone playground
+
+Test a reviewed product map without installing anything in your SaaS app. The standalone mode is a **local, single-developer simulator**, not a multi-user hosted product. Do not expose it over a network or use real records, credentials or customer data. External model calls send retrieved approved product facts, synthetic context and questions to the configured provider; obtain your organization's authorization first. The playground never calls the hand-off webhook, navigates the target app or highlights real UI.
+
+1. Follow the [pilot quick-start](pilot/quick-start.md) to generate a fresh draft map in an authorized checkout. Independently review it, resolve outside topics, record graded tests and explicitly approve with the existing skill. The playground reruns the existing build gate on startup; stale or absent approval fails. Only the generated runtime files are rewritten. Restart after map/approval changes.
+2. Create a local JSON file of synthetic scenarios **outside the public Product Guide repository**, using the reviewed map's actual routes, role/plan/entitlement values and conditional element IDs. Example for the synthetic invoicing fixture:
+
+```json
+[
+  {"id":"basic","label":"Basic member / invoices","role":"member","plan":"basic","entitlements":[],"route":"/invoices"},
+  {"id":"paid","label":"Pro admin / paid invoice","role":"admin","plan":"pro","entitlements":["recurring-invoices"],"route":"/invoices/43/edit","routeParams":{"id":"43"},"screenContext":{"invoiceStatus":"Paid"}}
+]
+```
+
+Add `elementAvailability` (element ID to boolean) for conditional elements on the current mapped route, and optionally `anchorsPresent` (list of mapped element IDs) to simulate visibility. Missing state is unknown, not permission. A null route represents no current page. Dynamic route parameters must resolve to the exact selected pathname. The map does not establish actual merchant plan assignments, so scenarios explicitly specify them rather than inventing combinations. Change the scenario file and restart to add new cases. Use only synthetic screen values.
+
+3. From the Product Guide checkout, install the existing locked demo dependencies once. Use Node 22+. In the first terminal:
+
+```bash
+cd experiments/copilotkit/demo
+npm ci
+export GUIDE_PLAYGROUND_DIR=/path/to/your-saas/product-guide
+export GUIDE_PLAYGROUND_SCENARIOS=/path/to/private/scenarios.json
+# Set GUIDE_MODEL_KEY securely in this shell, never in source or VITE_*.
+export GUIDE_MODEL_PROVIDER=anthropic
+export GUIDE_MODEL_NAME=claude-sonnet-5-5
+npm run agent
+```
+
+In a separate terminal with no model key, from the same demo directory run `npm run dev`. Visit http://127.0.0.1:5173/playground. Select a scenario, then ask in the popup. Changing scenario or clicking New conversation starts a fresh conversation; follow-up questions retain the last three user questions within the selected scenario. Diagnostics show retrieved fact IDs, cited IDs, model error, validation trace, status and proposed guidance. Citations are not proof of claim support. Screen citations are counted but not displayed; no raw model response or denylist is streamed. Links and hand-offs are displayed as text only.
+
+The default live budget is 30 model calls per agent process; set `GUIDE_PLAYGROUND_MAX_CALLS` (1–500) before launch. For a supported OpenAI-compatible endpoint set `GUIDE_MODEL_PROVIDER=openai`, `GUIDE_MODEL_NAME` and optional `GUIDE_MODEL_URL`; choose `GUIDE_MODEL_REPLY_FORMAT` if needed. No automatic paid retries. To check transport without a paid key use `GUIDE_PLAYGROUND_OFFLINE=1`; this reuses the scripted eval model, not natural-language answer quality. Keep the generated map and scenarios private. Do not place them inside the Vite web root. Stop both terminals after testing.
+
+Run `npm run e2e:playground` from the demo folder for the synthetic browser test. It uses a temporary fixture, explicit synthetic approval, and the real compiler/server/AG-UI/React popup, without paid calls. The existing invoicing browser suite remains separate.
