@@ -356,3 +356,52 @@ test('dismissal during a deferred record binding cancels the transition', async 
   await expect(page.getByRole('complementary', { name: 'Product Guide suggestions' })).toHaveCount(0);
   await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
 });
+
+test('hidden guidance lapses quietly and foreground restoration requires a fresh grant', async ({ page }) => {
+  await page.clock.install();
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/guidance/authorize', async route => {
+    if (++calls > 1) await gate;
+    try { await route.continue(); } catch {}
+  });
+  const target = page.getByTestId('new-invoice');
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expectHighlight(page, target);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await page.clock.fastForward(30_000);
+  expect(calls).toBe(1);
+  await expect(page.getByRole('status').filter({ hasText: 'Could not verify guidance' })).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => calls).toBe(2);
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  release();
+  await expectHighlight(page, target);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect.poll(() => calls).toBe(3);
+  await expectHighlight(page, target);
+});
+
+test('one transient renewal failure retries without removing a valid highlight', async ({ page }) => {
+  await page.clock.install();
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  let calls = 0;
+  await page.route('**/api/guidance/authorize', route =>
+    ++calls === 2 ? route.fulfill({ status: 503, body: 'unavailable' }) : route.continue());
+  const target = page.getByTestId('new-invoice');
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expectHighlight(page, target);
+  await page.clock.fastForward(10_500);
+  await expect.poll(() => calls).toBe(3);
+  await expectHighlight(page, target);
+  await expect(page.getByRole('status').filter({ hasText: 'Highlighted on this page' })).toBeVisible();
+});

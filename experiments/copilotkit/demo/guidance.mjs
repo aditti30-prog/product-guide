@@ -154,7 +154,15 @@ export function watchGuidance({
   const REQUEST_MS = 5000;
   const doc = root.ownerDocument ?? root;
   const win = doc.defaultView;
-  const now = () => win.performance.now();
+  // Use both clocks: monotonic time resists wall-clock rollback, while
+  // wall time accounts for platforms where performance.now pauses in sleep.
+  const startedWall = win.Date.now();
+  const startedMono = win.performance.now();
+  let lastTime = 0;
+  const now = () => {
+    lastTime = Math.max(lastTime, win.Date.now() - startedWall, win.performance.now() - startedMono);
+    return lastTime;
+  };
   let stopped = false;
   let frame = null;
   let renewal = null;
@@ -168,7 +176,7 @@ export function watchGuidance({
   let bubble = null;
   let lastState = null;
   const owned = new WeakSet();
-  const events = ['scroll', 'resize', 'popstate', 'transitionend', 'animationend', 'pageshow', 'visibilitychange'];
+  const events = ['scroll', 'resize', 'popstate', 'transitionend', 'animationend'];
 
   function state(value) {
     if (lastState !== value) {
@@ -196,7 +204,7 @@ export function watchGuidance({
     remove();
   }
   function pendingDeadline() {
-    if (deadline !== null) return;
+    if (doc.hidden || deadline !== null) return;
     deadline = win.setTimeout(() => {
       deadline = null;
       fail(lastState === 'checking' ? 'error' : lastState ?? 'missing');
@@ -211,6 +219,8 @@ export function watchGuidance({
     resize.disconnect();
     unsubscribe?.();
     for (const event of events) win.removeEventListener(event, schedule, true);
+    doc.removeEventListener('visibilitychange', visibilityChanged);
+    win.removeEventListener('pageshow', restored);
     if (frame !== null) win.cancelAnimationFrame(frame);
     win.clearTimeout(deadline);
     deadline = null;
@@ -220,7 +230,7 @@ export function watchGuidance({
     state(value);
   }
   function schedule() {
-    if (!stopped && frame === null) frame = win.requestAnimationFrame(check);
+    if (!stopped && !doc.hidden && frame === null) frame = win.requestAnimationFrame(check);
   }
   function makeOverlay(className) {
     const node = doc.createElement('div');
@@ -263,17 +273,31 @@ export function watchGuidance({
     win.clearTimeout(expiry);
     const remaining = Math.max(0, expiresAt - now());
     // Start renewal early enough to finish within the original hard lease.
-    const renewIn = Math.max(0, remaining - Math.min(REQUEST_MS, leaseMs / 2));
+    const renewIn = Math.max(0, remaining - leaseMs / 2);
     renewal = win.setTimeout(() => {
-      if (!stopped && grant?.target === target && now() < expiresAt) verify(target, true);
+      if (!stopped && !doc.hidden && grant?.target === target && now() < expiresAt) verify(target, true);
     }, renewIn);
     expiry = win.setTimeout(() => {
-      if (!stopped && grant?.expiresAt === expiresAt) fail('error');
+      if (stopped || grant?.expiresAt !== expiresAt) return;
+      if (doc.hidden) suspend();
+      else fail('error');
     }, remaining);
   }
 
-  async function verify(expectedTarget = null, background = false) {
-    if (stopped || request) return;
+  function requestFailed(job, background, retry) {
+    if (stopped || request !== job) return;
+    if (doc.hidden) return suspend();
+    const canRetry = background && !retry && grant?.target === job.target
+      && now() < grant.expiresAt;
+    if (!canRetry) return fail('error');
+    cancelRequest();
+    // Retry only a transport failure, never a denial. The original grant
+    // and its expiry timer stay in force during this bounded second attempt.
+    verify(job.target, true, true);
+  }
+
+  async function verify(expectedTarget = null, background = false, retry = false) {
+    if (stopped || request || doc.hidden) return;
     if (!background) {
       clearGrant();
       state('checking');
@@ -287,12 +311,13 @@ export function watchGuidance({
     };
     request = job;
     job.timeout = win.setTimeout(() => {
-      if (request === job) fail('error');
+      requestFailed(job, background, retry);
     }, REQUEST_MS);
 
     try {
       const response = await authorize(step, job.controller.signal);
       if (stopped || request !== job) return;
+      if (doc.hidden) return suspend();
       // A delayed renewal cannot resurrect an expired old grant, even if browser
       // timers were throttled while the tab was inactive.
       if (background && (!grant || now() >= grant.expiresAt)) return fail('error');
@@ -317,7 +342,7 @@ export function watchGuidance({
         armGrant(current.target, expiresAt);
       }
     } catch {
-      if (!stopped && request === job) fail('error');
+      requestFailed(job, background, retry);
     } finally {
       win.clearTimeout(job.timeout);
       if (request === job) {
@@ -327,8 +352,30 @@ export function watchGuidance({
     }
   }
 
+  function suspend() {
+    if (stopped) return;
+    cancelRequest();
+    clearGrant();
+    win.clearTimeout(deadline);
+    deadline = null;
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    frame = null;
+    state('checking');
+  }
+
+  function visibilityChanged() {
+    if (doc.hidden) suspend();
+    else invalidate();
+  }
+
+  function restored() {
+    if (doc.hidden) suspend();
+    else invalidate();
+  }
+
   function invalidate() {
     if (stopped) return;
+    if (doc.hidden) return suspend();
     cancelRequest();
     clearGrant();
     state('checking'); // Synchronously revoke the UI and the Next control.
@@ -339,6 +386,7 @@ export function watchGuidance({
   function check() {
     frame = null;
     if (stopped) return;
+    if (doc.hidden) return suspend();
     if (win.location.pathname !== step.path) return fail('route');
     if (grant && now() >= grant.expiresAt) return fail('error');
     if (!anchor) {
@@ -382,14 +430,13 @@ export function watchGuidance({
   }
   const observer = new win.MutationObserver(records => {
     if (!records.some(record => !ownMutation(record))) return;
-    if (grant) {
-      const current = inspectTarget(anchor, root);
-      if (current.state !== 'visible' || current.target !== grant.target) {
-        cancelRequest();
-        clearGrant();
-        state(current.state === 'visible' ? 'checking' : current.state);
-        pendingDeadline();
-      }
+    // Revoke a disconnected node immediately. All expensive matching,
+    // visibility and geometry reads are coalesced into the next frame.
+    if (grant && !grant.target.isConnected) {
+      cancelRequest();
+      clearGrant();
+      state('checking');
+      pendingDeadline();
     }
     schedule();
   });
@@ -398,6 +445,9 @@ export function watchGuidance({
   observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   resize.observe(doc.documentElement);
   for (const event of events) win.addEventListener(event, schedule, true);
-  verify();
+  doc.addEventListener('visibilitychange', visibilityChanged);
+  win.addEventListener('pageshow', restored);
+  if (doc.hidden) suspend();
+  else verify();
   return stop;
 }
