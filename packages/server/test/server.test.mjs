@@ -557,3 +557,24 @@ test('operational events never repeat arbitrary model-supplied source ids or pro
   assert.ok(!JSON.stringify(events).includes('private@example.test'));
   assert.ok(events.some(e=>e.type==='model_error'&&e.category==='HTTP_400'));
 });
+
+test('task destinations defer missing or unrelated record parameters and resolve only the current mapped record', async () => {
+  const map = runtime();
+  map.routes.push({ path: '/customers/:id', label: 'Customer' });
+  const reply = {
+    status: 'answered',
+    answer: 'Create the invoice, then make it recurring.',
+    sources: ['task-recurring-invoice'],
+    steps: { type: 'task', id: 'task-recurring-invoice' },
+  };
+  for (const [route, params, expected] of [
+    ['/invoices', {}, null],
+    ['/customers/99', { id: '99' }, null],
+    ['/invoices/42/edit', { id: '42' }, '/invoices/42/edit'],
+  ]) {
+    const result = await ask(fake(reply), 'how do I set up a recurring invoice',
+      { ...USERS.proAdmin, routeParams: params }, { route }, map);
+    assert.equal(result.status, 'answered');
+    assert.deepEqual(result.steps.map(step => step.path), ['/invoices', expected]);
+  }
+});

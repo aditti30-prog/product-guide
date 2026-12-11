@@ -381,7 +381,17 @@ export function watchGuidance({
     return nodes.length > 0 && nodes.every(node => owned.has(node));
   }
   const observer = new win.MutationObserver(records => {
-    if (records.some(record => !ownMutation(record))) schedule();
+    if (!records.some(record => !ownMutation(record))) return;
+    if (grant) {
+      const current = inspectTarget(anchor, root);
+      if (current.state !== 'visible' || current.target !== grant.target) {
+        cancelRequest();
+        clearGrant();
+        state(current.state === 'visible' ? 'checking' : current.state);
+        pendingDeadline();
+      }
+    }
+    schedule();
   });
   const resize = new win.ResizeObserver(schedule);
   const unsubscribe = subscribeContext?.(invalidate);

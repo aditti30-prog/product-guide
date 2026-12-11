@@ -322,3 +322,37 @@ test('a hung renewal cannot extend the original hard authorization expiry', asyn
   release();
   await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
 });
+
+test('renewal denial removes an otherwise unchanged target and disables advancement', async ({ page }) => {
+  await page.clock.install();
+  await ask(page, 'How do I review invoice details?', /Open the sample invoice, select Details/i);
+  let checks = 0;
+  await page.route('**/api/guidance/authorize', route =>
+    ++checks === 1 ? route.continue() : route.fulfill({ status: 403, body: 'null' }));
+  await page.getByRole('button', { name: 'Show me where: View invoice' }).click();
+  await expectHighlight(page, page.locator('[data-guide-id="view-invoice"]'));
+  await expect(page.getByRole('button', { name: 'I completed this step — Next' })).toBeEnabled();
+  await page.clock.fastForward(15_500);
+  await expect.poll(() => checks).toBe(2);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'I completed this step — Next' })).toBeDisabled();
+  await expect(page.getByRole('status').filter({ hasText: 'no longer authorized' })).toBeVisible();
+});
+
+test('dismissal during a deferred record binding cancels the transition', async ({ page }) => {
+  await ask(page, 'How do I review invoice details?', /Open the sample invoice, select Details/i);
+  await page.getByRole('button', { name: 'Show me where: View invoice' }).click();
+  await expectHighlight(page, page.locator('[data-guide-id="view-invoice"]'));
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/guidance/authorize', async route => {
+    await gate;
+    try { await route.continue(); } catch {}
+  });
+  await page.getByRole('link', { name: 'INV-001' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Checking the selected screen' })).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss guidance' }).click();
+  release();
+  await expect(page.getByRole('complementary', { name: 'Product Guide suggestions' })).toHaveCount(0);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});

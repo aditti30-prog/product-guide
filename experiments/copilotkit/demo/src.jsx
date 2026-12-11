@@ -170,7 +170,12 @@ function Guidance({ path }) {
     };
     window.addEventListener('popstate', routeChanged);
     const unsub = subscribeContext(() => {
+      const binding = !!transition.current;
       invalidate();
+      if (binding) {
+        reset();
+        return;
+      }
       markObserved(false);
       destination.current = null;
     });
