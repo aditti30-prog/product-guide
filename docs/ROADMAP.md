@@ -31,6 +31,8 @@ Updated 2026-12-10. This is an engineering plan, not a production readiness clai
 
 ## Current increment
 
+Standalone playground: approved-map loader and local synthetic scenario contract, existing runtime and CopilotKit popup, explicit developer diagnostics. No Airshelf deployment or private files in the public repository. Real SaaS discovery and answer-quality testing still require authorized local input.
+
 Documentation consolidated after the architecture review: one root README, canonical specification, roadmap, historical log, integration and evaluations guides. Sales offers for why/when remain unchanged pending an explicit product decision. Editable knowledge authoring is deferred until pilot feedback warrants it.
 
 Latest verified code at `a9c0b73`: [81/81 regression tests on Node 18/22](https://github.com/aditti30-prog/product-guide/actions/runs/48525940153) and [scripted browser suite](https://github.com/aditti30-prog/product-guide/actions/runs/48525939336). [Live Sonnet run at 2fa50a8](https://github.com/aditti30-prog/product-guide/actions/runs/48526107303): 2/2 passed (grounded FAQ and Pro-plan restriction), zero reported provider errors. Its code is the same as a9c0b73; only the one-time workflow trigger differs.

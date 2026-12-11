@@ -69,6 +69,10 @@ npm run dev
 
 Open http://127.0.0.1:5173. The demo uses a scripted model by default (no API key). It is a loopback-only, fixed-account reference, not a production widget. See [integration](docs/integration.md#synthetic-copilotkit-reference-demo) for browser tests and optional bounded live verification.
 
+## Test your own map without deployment
+
+Use the [standalone playground](docs/integration.md#standalone-playground) to ask questions against a reviewed map with simulated user and screen scenarios. No SaaS source edits or deployment required. This developer-only tool reuses the same runtime and CopilotKit popup; its diagnostics are not customer-facing.
+
 ## Develop
 
 ```bash

@@ -6,7 +6,8 @@
     "agent": "node server.mjs",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
-    "e2e": "playwright test --config playwright.config.mjs"
+    "e2e": "playwright test --config playwright.config.mjs",
+    "e2e:playground": "playwright test --config playground.config.mjs"
   },
   "dependencies": {
     "@copilotkit/react-core": "1.90.2",
