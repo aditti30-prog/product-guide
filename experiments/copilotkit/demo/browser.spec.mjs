@@ -220,3 +220,26 @@ test('no authorization for paid, wrong-route, unknown or forged element ids',asy
   expect((await request.post('/api/guidance/authorize',{data:{id:'create-invoice-button',path:'/invoices'}})).status()).toBe(403);
   expect((await request.post('/api/guidance/authorize',{headers,data:{id:'create-invoice-button',path:'/invoices'}})).ok()).toBeTruthy();
 });
+test('lease renewal re-authorizes in the background without flicker or status changes',async({page})=>{
+  await page.clock.install();
+  await ask(page,'Where is New invoice?',/Select New invoice on the Invoices page/i);
+  const target=page.getByTestId('new-invoice');
+  let checks=0;
+  await page.route('**/api/guidance/authorize',async route=>{checks++;await route.continue();});
+  await page.getByRole('button',{name:'Show me where: New invoice'}).click();
+  await expectHighlight(page,target);
+  await expect(page.getByRole('status').filter({hasText:'Highlighted on this page'})).toBeVisible();
+  const before=checks;
+  // Record any overlay removal or status text change while the lease renews.
+  await page.evaluate(()=>{
+    window.pgChanges=[];
+    new MutationObserver(records=>{for(const r of records)for(const n of r.removedNodes)if(n.classList?.contains('pg-highlight'))window.pgChanges.push('overlay removed');}).observe(document.body,{childList:true});
+    for(const el of document.querySelectorAll('[role=status]'))new MutationObserver(()=>window.pgChanges.push('status: '+el.textContent)).observe(el,{childList:true,characterData:true,subtree:true});
+  });
+  await page.clock.fastForward(21_000);
+  await expect.poll(()=>checks).toBeGreaterThan(before);
+  await expectHighlight(page,target);
+  expect(await page.evaluate(()=>window.pgChanges)).toEqual([]);
+  await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});

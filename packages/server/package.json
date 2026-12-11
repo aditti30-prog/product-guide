@@ -6,7 +6,8 @@
   "main": "./src/index.mjs",
   "types": "./src/index.d.ts",
   "exports": {
-    ".": { "types": "./src/index.d.ts", "default": "./src/index.mjs" }
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.mjs" },
+    "./guidance": { "types": "./src/guidance.d.ts", "default": "./src/guidance.mjs" }
   },
   "files": ["src"],
   "engines": { "node": ">=18" },

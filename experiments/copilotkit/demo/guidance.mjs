@@ -75,13 +75,19 @@ const statusText={
   checking:'Checking whether guidance is still available…',denied:'Guidance is no longer authorized for this screen.',
   error:'Could not verify guidance. Try again.',route:'Open the approved screen to continue.',
 };
+const targetStates=new Set(['missing','ambiguous','disabled','hidden','offscreen','obstructed','unconfigured']);
 export function guidanceNotice(state) {
-  return state==='visible'?'Highlighted on this page. No action was taken.':(statusText[state]?'That option is not visible or available on this screen. '+statusText[state]:'');
+  if(state==='visible')return 'Highlighted on this page. No action was taken.';
+  if(!statusText[state])return '';
+  return targetStates.has(state)?'That option is not visible or available on this screen. '+statusText[state]:statusText[state];
 }
 // Single active watcher, bounded wait and periodic authorization. Host context
 // changes invalidate immediately via the supplied subscription; DOM changes
 // re-check identity/visibility. A replacement must pass a fresh authorization.
-export function watchGuidance({step,authorize,onState,subscribeContext,root=document,obstacles=()=>[],leaseMs=2000,waitMs=30000}) {
+// leaseMs: periodic background re-authorization while a highlight is shown.
+// Context changes invalidate immediately via subscribeContext, so the lease is a backstop.
+export function watchGuidance({step,authorize,onState,subscribeContext,root=document,obstacles=()=>[],leaseMs=20000,waitMs=30000}) {
+  const REQUEST_MS=5000;
   const doc=root.ownerDocument??root,win=doc.defaultView;
   let stopped=false,frame=null,timer=null,deadline=null,request=null,anchor=null,permittedUntil=0,confirmedTarget=null,overlay=null,bubble=null,lastState=null,revision=0,observedTarget=null;
   const events=['scroll','resize','popstate','transitionend','animationend'];
@@ -100,25 +106,38 @@ export function watchGuidance({step,authorize,onState,subscribeContext,root=docu
     if(pos)for(const key of ['left','top']){const v=pos[key]+'px';if(bubble.style[key]!==v)bubble.style[key]=v;}
     win.clearTimeout(deadline);deadline=null;state('visible');
   }
-  async function verify(expectedTarget=null){
+  // renewal=true re-authorizes a highlight that is already shown, without removing it
+  // or changing the announced status; a denial or a changed target still revokes it.
+  async function verify(expectedTarget=null,renewal=false){
     if(stopped||request)return;
-    remove();state('checking');pendingDeadline();
+    if(!renewal){remove();state('checking');pendingDeadline();}
     const version=++revision,controller=new AbortController();request=controller;
-    const timeout=win.setTimeout(()=>{if(!stopped&&version===revision){controller.abort();fail('error');}},5000);
+    const timeout=win.setTimeout(()=>{if(!stopped&&version===revision){controller.abort();fail('error');}},REQUEST_MS);
     try{
       const grant=await authorize(step,controller.signal);
       if(stopped||version!==revision)return;
       if(win.location.pathname!==step.path){fail('route');return;}
       if(!grant||grant.id!==step.id||grant.path!==step.path||!grant.anchor){fail('denied');return;}
-      anchor=grant.anchor;permittedUntil=Date.now()+leaseMs;
+      // The grant outlives the renewal timer by one request timeout, so a renewal
+      // in flight never lets the grant lapse and force a visible re-check.
+      anchor=grant.anchor;permittedUntil=Date.now()+leaseMs+REQUEST_MS;
       const current=inspectTarget(anchor,root);
-      confirmedTarget=current.state==='visible'?current.target:null;
-      // If target changed during verification, re-check rather than inheriting a stale grant.
-      if(expectedTarget&&current.state==='visible'&&current.target!==expectedTarget){confirmedTarget=null;permittedUntil=0;}
-      win.clearTimeout(timer);timer=win.setTimeout(()=>{permittedUntil=0;schedule();},leaseMs);
+      if(renewal){
+        if(current.state!=='visible'||current.target!==expectedTarget){confirmedTarget=null;permittedUntil=0;}
+      }else{
+        confirmedTarget=current.state==='visible'?current.target:null;
+        // If target changed during verification, re-check rather than inheriting a stale grant.
+        if(expectedTarget&&current.state==='visible'&&current.target!==expectedTarget){confirmedTarget=null;permittedUntil=0;}
+      }
+      win.clearTimeout(timer);timer=win.setTimeout(renew,leaseMs);
     }catch{if(!stopped&&version===revision){fail('error');return;}}
     finally{win.clearTimeout(timeout);if(version===revision)request=null;}
     schedule();
+  }
+  function renew(){
+    if(stopped)return;
+    if(confirmedTarget&&lastState==='visible')verify(confirmedTarget,true);
+    else{permittedUntil=0;schedule();}
   }
   function invalidate(){
     if(stopped)return;

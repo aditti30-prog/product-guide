@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {bubblePosition} from './guidance.mjs';
+import {bubblePosition,guidanceNotice} from './guidance.mjs';
 const viewport={width:320,height:220};
 const rect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height});
 test('positioning tries safe edges, shifts within viewport, and omits impossible bubbles',()=>{
@@ -13,4 +13,10 @@ test('positioning tries safe edges, shifts within viewport, and omits impossible
  assert.equal(bubblePosition(rect(0,0,320,220),100,40,viewport),null);
  assert.equal(bubblePosition(rect(100,100,40,40),100,40,viewport,[rect(0,0,320,220)]),null);
  assert.equal(bubblePosition(rect(100,100,40,40),400,40,viewport),null);
+});
+test('only target states say the option is unavailable; checking and outcomes read plainly',()=>{
+ for(const s of ['checking','denied','error','route'])assert.doesNotMatch(guidanceNotice(s),/not visible or available/,s);
+ for(const s of ['missing','hidden','disabled','obstructed'])assert.match(guidanceNotice(s),/not visible or available/,s);
+ assert.match(guidanceNotice('visible'),/No action was taken/);
+ assert.equal(guidanceNotice('unknown-state'),'');
 });
