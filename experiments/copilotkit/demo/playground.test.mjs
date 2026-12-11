@@ -28,7 +28,7 @@ test('scenario contract rejects forged shapes, ambiguous routes, foreign fields 
       {...s,routeParams:{id:'42'}},{...s,route:'/admin/risk-queue'},
       {...s,elementAvailability:{'cancel-invoice':'true'}},{...s,elementAvailability:{bogus:true}},
       {...s,screenContext:{internalScore:42}},{...s,anchorsPresent:['create-invoice-button']},
-      {...s,entitlements:['a','a']},{...s,role:undefined},
+      {...s,entitlements:['a','a']},{...s,role:undefined},{...s,id:'x'.repeat(201)},
     ]) assert.throws(()=>validateScenarios([bad],runtimeMap));
     assert.throws(()=>validateScenarios([s,s],runtimeMap));
   }finally{f.cleanup()}
@@ -43,7 +43,7 @@ test('same guide engine enforces simulated record state, isolates history and pr
       return JSON.stringify({status:'answered',answer:'Select Cancel invoice.',sources:['cancel-invoice'],steps:{type:'element',id:'cancel-invoice'}});
     }}});
     const agent=createAgUiHandler({guide:playground.guide,getGuideContext:playground.getGuideContext,projectDiagnostics:playground.projectDiagnostics});
-    const ask=(scenario,auth='Bearer test')=>agent(new Request('http://local/agent',{method:'POST',headers:{authorization:auth},body:JSON.stringify({threadId:'thread',runId:'run',state:{productGuideScenario:scenario,role:'admin',elementAvailability:{'cancel-invoice':true}},messages:[{role:'user',content:'earlier question'},{role:'user',content:'How do I cancel this invoice?'}]})}));
+    const ask=(scenario,auth='Bearer test',session='one')=>agent(new Request('http://local/agent',{method:'POST',headers:{authorization:auth},body:JSON.stringify({threadId:'thread',runId:'run',state:{productGuideScenario:scenario,productGuideSession:session,role:'admin',elementAvailability:{'cancel-invoice':true}},messages:[{role:'user',content:'earlier question'},{role:'user',content:'How do I cancel this invoice?'}]})}));
     assert.equal((await ask('paid','wrong')).status,401);
     assert.equal((await ask('invalid')).status,400);
     assert.equal(prompts.length,0);
@@ -56,7 +56,8 @@ test('same guide engine enforces simulated record state, isolates history and pr
     assert.match(unpaid,/Select Cancel invoice/);
     assert.match(unpaid,/"status":"answered"/);
     assert.deepEqual(prompts[1].earlierQuestions,[]);
-    await ask('unpaid');assert.deepEqual(prompts[2].earlierQuestions,['earlier question']);
+    await ask('unpaid');assert.deepEqual(prompts[2].earlierQuestions,['How do I cancel this invoice?']);
+    await ask('unpaid','Bearer test','two');assert.deepEqual(prompts[3].earlierQuestions,[]);
     assert.ok(!unpaid.includes('"raw"')&&!unpaid.includes('CANARY-7f3a')&&!unpaid.includes('"anchor"'));
     assert.ok(!JSON.stringify(playground.config).includes('risk-override'));
   }finally{f.cleanup()}

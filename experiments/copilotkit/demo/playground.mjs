@@ -28,7 +28,7 @@ export function validateScenarios(input, map) {
   const result = [];
   for (const s of input) {
     const fail = message => { throw Error('Scenario ' + (seen.size+1) + ': ' + message); };
-    if (!object(s) || !text(s.id) || seen.has(s.id) || !text(s.label)) fail('unique id and label required');
+    if (!object(s) || !text(s.id) || s.id.length>200 || seen.has(s.id) || !text(s.label)) fail('unique id and label required');
     if (!(s.role === null || text(s.role)) || !(s.plan === null || text(s.plan)) || !list(s.entitlements)) fail('explicit role, plan and unique entitlement list required');
     if (!(s.route === null || text(s.route) && /^\/(?!\/)/.test(s.route) && !/[?#\\]/.test(s.route))) fail('route must be a mapped pathname or null');
     const route = s.route === null ? null : findRoute(map,s.route);
@@ -56,14 +56,10 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
   const facts = new Map([...runtimeMap.knowledge,...runtimeMap.elements,...runtimeMap.tasks,...runtimeMap.outsideRepo].map(f=>[f.id,f]));
   const guide = createGuide({ runtimeMap, denylist, model, debug:true, getUserContext:()=>null });
   // Local simulator intentionally varies the user. Never mount this wrapper in a customer app.
-  const threads = new Map();
-  const getGuideContext = (_request,_route,id,thread) => {
-    if (!byId.has(id)) return { scenario:null, resetHistory:true };
-    const previous = threads.get(thread);
-    threads.delete(thread);
-    threads.set(thread,id);
-    if (threads.size>1000) threads.delete(threads.keys().next().value);
-    return { scenario:id, resetHistory:previous!==id };
+  const conversations = new Map();
+  const getGuideContext = (request,_route,id,thread,session) => {
+    if (request.headers.get('authorization')!=='Bearer '+token || !byId.has(id) || !text(session)) return {};
+    return { scenario:id, conversation:JSON.stringify([thread,session,id]) };
   };
   const handler = async request => {
     if (request.method!=='POST') return json({error:'POST only'},405);
@@ -71,8 +67,25 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
     let body;
     try { body=await request.json(); } catch { return json({error:'invalid JSON'},400); }
     const scenario = byId.get(body?.scenario);
-    if (!scenario || !text(body?.question)) return json({error:'select a scenario and enter a question'},400);
-    return json(await guide.answer({ ...scenario.input, question:body.question, history:body.history },scenario.user));
+    if (!scenario || !text(body?.question) || typeof body.conversation!=='string' || body.conversation.length>1600) return json({error:'select a scenario and enter a question'},400);
+    // Only authorized requests enter history. Ignore client-supplied earlier messages; the
+    // simulator holds the last three successful request turns for this exact conversation.
+    const key=body.conversation;
+    const previous=conversations.get(key);
+    if (previous?.pending) return json({error:'one question at a time'},409);
+    const history=previous?.history??[];
+    const entry={history,pending:true};
+    conversations.delete(key);conversations.set(key,entry);
+    if(conversations.size>1000) {
+      const evict=[...conversations].find(([k,v])=>k!==key&&!v.pending);
+      if(!evict){conversations.delete(key);return json({error:'too many active conversations'},429);}
+      conversations.delete(evict[0]);
+    }
+    try {
+      const answer=await guide.answer({ ...scenario.input, question:body.question, history },scenario.user);
+      entry.history=[...history,body.question].slice(-3);
+      return json(answer);
+    } finally { entry.pending=false; }
   };
   const projectDiagnostics = result => {
     const ids = Array.isArray(result.debug?.factIds) ? result.debug.factIds.filter(id=>facts.has(id)) : [];
@@ -87,7 +100,7 @@ export function createPlayground({ runtimeMap, denylist, scenarios, model, token
     });
     return { status:result.status, handoff:result.handoff, modelError:result.debug?.modelError ?? null,
       retrieved:ids.map(id=>{ const f=facts.get(id);return {id,summary:f.label??f.title??f.what??f.questions?.[0]??id}; }),
-      cited, otherCitationCount:sources.length-cited.length, trace,
+      cited, otherCitationCount:sources.length-sources.filter(id=>typeof id==='string' && supplied.has(id)).length, trace,
       steps:(result.steps??[]).map(s=>({label:s.label,route:s.route})), link:result.link ? {label:result.link.label,path:result.link.path}:null };
   };
   return { guide:{handler}, getGuideContext, projectDiagnostics,

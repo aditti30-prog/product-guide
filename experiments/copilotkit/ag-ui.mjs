@@ -32,13 +32,14 @@ export function createAgUiHandler({ guide, getGuideContext = async () => ({}), a
     try {
       const hint = typeof input.state?.productGuideRoute === 'string' && input.state.productGuideRoute.length <= 500 ? input.state.productGuideRoute : null;
       const scenarioHint = validId(input.state?.productGuideScenario) ? input.state.productGuideScenario : null;
-      const ctx = await getGuideContext(request, hint, scenarioHint, input.threadId);
+      const sessionHint = validId(input.state?.productGuideSession) ? input.state.productGuideSession : null;
+      const ctx = await getGuideContext(request, hint, scenarioHint, input.threadId, sessionHint);
       // Preserve the actual authenticated request headers, not identity in the AG-UI body.
       const headers = new Headers(request.headers);
       headers.delete('content-length');
       headers.set('content-type', 'application/json');
       const guideRequest = new Request(request.url, { method: 'POST', headers, signal: request.signal,
-        body: JSON.stringify({ question, history: ctx?.resetHistory ? [] : history, route: ctx?.route, scenario: ctx?.scenario }) });
+        body: JSON.stringify({ question, history, route: ctx?.route, scenario: ctx?.scenario, conversation: ctx?.conversation }) });
       const response = await guide.handler(guideRequest);
       if (!response.ok) return json('guide request rejected', response.status);
       result = await response.json();

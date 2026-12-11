@@ -2,7 +2,9 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { relative, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HttpAgent } from '@ag-ui/client';
 import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from '@copilotkit/runtime/v2';
 import { makeModelCaller } from '../../../packages/server/src/model.mjs';
@@ -64,6 +66,12 @@ const guide = createGuide({
 let playground = null;
 if (process.env.GUIDE_PLAYGROUND_DIR) {
   if (!process.env.GUIDE_PLAYGROUND_SCENARIOS) throw Error('Set GUIDE_PLAYGROUND_SCENARIOS to a local synthetic scenario JSON file');
+  // Private files must not live in the Product Guide checkout or Vite's public tree.
+  const projectRoot=realpathSync(fileURLToPath(new URL('../../../',import.meta.url)));
+  for (const path of [process.env.GUIDE_PLAYGROUND_DIR,process.env.GUIDE_PLAYGROUND_SCENARIOS]) {
+    const rel=relative(projectRoot,realpathSync(path));
+    if(!isAbsolute(rel) && !/^\.\.(?:[\\/]|$)/.test(rel)) throw Error('Keep private playground files outside the Product Guide checkout');
+  }
   const maps = loadApprovedMap(process.env.GUIDE_PLAYGROUND_DIR);
   const offline = process.env.GUIDE_PLAYGROUND_OFFLINE === '1';
   if (!offline && !process.env.GUIDE_MODEL_KEY && !process.env.GUIDE_MODEL_URL) throw Error('Explicit model key or local endpoint required');

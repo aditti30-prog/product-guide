@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CopilotKit, CopilotPopup, useAgent } from '@copilotkit/react-core/v2';
 
-function Diagnostics({ scenario }) {
+function Diagnostics({ scenario, session }) {
   const {agent}=useAgent({agentId:'default'});
   const [result,setResult]=useState(null);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
     if(!agent)return;
-    agent.setState({...agent.state,productGuideScenario:scenario.id});
+    agent.setState({...agent.state,productGuideScenario:scenario.id,productGuideSession:session});
     setReady(true);
     const sub=agent.subscribe({
       onRunStartedEvent:()=>setResult(null),
@@ -15,7 +15,7 @@ function Diagnostics({ scenario }) {
       onRunFailed:()=>setResult(null)
     });
     return ()=>sub.unsubscribe();
-  },[agent,scenario.id]);
+  },[agent,scenario.id,session]);
   return <>
     <section className="pg-panel" aria-label="Developer diagnostics">
       <h2>Developer diagnostics</h2>
@@ -39,7 +39,7 @@ function Diagnostics({ scenario }) {
   </>;
 }
 export function Playground() {
-  const [config,setConfig]=useState(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[session,setSession]=useState(0);
+  const [config,setConfig]=useState(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[session,setSession]=useState(()=>crypto.randomUUID());
   useEffect(()=>{let active=true;fetch('/api/playground/config',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Start the agent in playground mode first.');return r.json()}).then(c=>{if(active){setConfig(c);setSelected(c.scenarios[0].id)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[]);
   const scenario=config?.scenarios.find(s=>s.id===selected);
   return <main className="pg-playground">
@@ -53,12 +53,12 @@ export function Playground() {
         <p><strong>{config.mode}</strong></p>
         <p className="note">Map revision: {String(config.mapRevision??'').slice(0,12)}</p>
         <label htmlFor="scenario">Synthetic scenario</label>
-        <select id="scenario" value={selected} onChange={e=>{setSelected(e.target.value);setSession(n=>n+1)}}>{config.scenarios.map(s=><option value={s.id} key={s.id}>{s.label}</option>)}</select>
+        <select id="scenario" value={selected} onChange={e=>{setSelected(e.target.value);setSession(crypto.randomUUID())}}>{config.scenarios.map(s=><option value={s.id} key={s.id}>{s.label}</option>)}</select>
         <dl><dt>Role / plan</dt><dd>{scenario.role??'None'} / {scenario.plan??'None'}</dd><dt>Screen</dt><dd>{scenario.route??'No current screen'}</dd><dt>Entitlements</dt><dd>{scenario.entitlements.join(', ')||'None'}</dd><dt>Conditional availability</dt><dd>{Object.entries(scenario.conditionalState).map(([id,v])=>id+': '+(v?'available':'unavailable')).join('; ')||'Unknown / not supplied'}</dd><dt>Screen fields</dt><dd>{scenario.screenFields.join(', ')||'None'}</dd><dt>Simulated anchors</dt><dd>{scenario.anchorCount??'Unknown'}</dd></dl>
-        <button type="button" onClick={()=>setSession(n=>n+1)}>New conversation</button>
+        <button type="button" onClick={()=>setSession(crypto.randomUUID())}>New conversation</button>
       </section>
       <CopilotKit key={session+':'+selected} runtimeUrl="/api/copilotkit" agent="default" useSingleEndpoint={false}>
-        <Diagnostics scenario={scenario}/>
+        <Diagnostics scenario={scenario} session={session}/>
       </CopilotKit>
     </>}
   </main>;
