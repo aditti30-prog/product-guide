@@ -68,6 +68,8 @@ node scripts/build.mjs <repo>/product-guide
 
 ## Run the synthetic demo
 
+The candidate browser integration includes approved-anchor resolution, dynamic target recovery, user-controlled step sequences and contextual overlay placement. See [guidance runtime contract](docs/integration.md#generic-guidance-runtime-p0-candidate) for host requirements and limitations.
+
 Node 22+; from the repository root:
 
 ```bash

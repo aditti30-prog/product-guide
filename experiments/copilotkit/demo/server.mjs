@@ -11,7 +11,7 @@ import { makeModelCaller } from '../../../packages/server/src/model.mjs';
 import { createGuide } from '../../../packages/server/src/index.mjs';
 import { buildRuntimeMap, deriveDenylist } from '../../../skills/product-guide/scripts/lib.mjs';
 import { createAgUiHandler } from '../ag-ui.mjs';
-import { projectDemoGuidance } from './guidance.mjs';
+import { createGuidancePolicy } from '../../../packages/server/src/guidance.mjs';
 import { recordForPath } from './records.mjs';
 import { loadApprovedMap, createPlayground } from './playground.mjs';
 import { fakeModel } from '../../../evals/run-evals.mjs';
@@ -25,12 +25,30 @@ const { conflicts, ...denylist } = deriveDenylist(source, extra);
 const runtimeMap = buildRuntimeMap(source, 'synthetic-demo');
 // Additional synthetic record-state example, not a production map or approval.
 runtimeMap.elements.push({ id: 'cancel-invoice-button', label: 'Cancel invoice', purpose: 'Cancels an unpaid invoice', route: '/invoices/:id/edit', anchor: { type: 'testid', value: 'cancel-invoice' }, requiresStateCheck: true, stateUnavailableReason: 'Paid invoices cannot be cancelled.', discloseWhenUnavailable: true });
-const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [], routeParams: { id: '42' } };
+runtimeMap.elements.push(
+  { id: 'invoice-list-open', label: 'View invoice', purpose: 'Opens the sample invoice', route: '/invoices', anchor: { type: 'guide-id', value: 'view-invoice' } },
+  { id: 'invoice-details-tab', label: 'Details', purpose: 'Shows invoice details', route: '/invoices/:id/edit', anchor: { type: 'role', role: 'button', name: 'Details' } },
+  { id: 'invoice-reference', label: 'Invoice reference', purpose: 'Shows the invoice reference', route: '/invoices/:id/edit', anchor: { type: 'id', value: 'invoice-reference' } },
+);
+runtimeMap.tasks.push({
+  id: 'task-review-invoice',
+  title: 'Review invoice details',
+  steps: ['invoice-list-open', 'invoice-details-tab', 'invoice-reference'],
+  questions: ['How do I review invoice details?'],
+});
+// No default record ID. The list page has no selected invoice.
+const basic = { id: 'synthetic-demo', role: 'member', plan: 'basic', entitlements: [] };
 
 // Scripted model exercises the actual Product Guide validation path, including a malicious reply.
 // No secret, external API or real customer data is used unless live mode is explicitly requested.
 const scripted = { call: async ({ user }) => {
   const q = JSON.parse(user).question.toLowerCase();
+  if (q.includes('review invoice details')) return JSON.stringify({
+    status: 'answered',
+    answer: 'Open the sample invoice, select Details, then review the invoice reference.',
+    sources: ['task-review-invoice'],
+    steps: { type: 'task', id: 'task-review-invoice' },
+  });
   if (q.includes('internal test')) return JSON.stringify({ status: 'answered', answer: 'CANARY-7f3a', sources: ['kb-invoice-overdue'], steps: null });
   if (q.includes('cancel invoice') || q.includes('cancel this invoice')) return JSON.stringify({ status: 'answered', answer: 'Select Cancel invoice.', sources: ['cancel-invoice-button'], steps: { type: 'element', id: 'cancel-invoice-button' } });
   if (q.includes('recurring')) return JSON.stringify({ status: 'answered', answer: 'Just click Make recurring.', sources: ['recurring-invoice-toggle'], steps: { type: 'element', id: 'recurring-invoice-toggle' } });
@@ -50,15 +68,27 @@ const liveModel = { call: async input => {
   liveCalls++;
   return invokeLive(input);
 }};
+const pageContext = ({ user, route }) => {
+  if (user.id !== 'synthetic-demo') return { route: null, routeParams: {}, elementAvailability: {} };
+  const record = recordForPath(route);
+  if (record) {
+    return {
+      route,
+      routeParams: { id: record.id },
+      screenContext: { invoiceStatus: record.status },
+      elementAvailability: { 'cancel-invoice-button': record.status !== 'Paid' },
+    };
+  }
+  return { route: route === '/invoices' ? route : null, routeParams: {}, elementAvailability: {} };
+};
+const policy = createGuidancePolicy({
+  runtimeMap,
+  allowPath: path => path === '/invoices' || !!recordForPath(path),
+});
 const guide = createGuide({
   runtimeMap, denylist: { ...denylist, shownFacts: [] },
   getUserContext: request => request.headers.get('authorization') === 'Bearer ' + token ? basic : null,
-  getPageContext: ({ user, route }) => {
-    if (user.id !== 'synthetic-demo') return { route: null, elementAvailability: {} };
-    const record = recordForPath(route);
-    if (record) return { route, routeParams: { id: record.id }, screenContext: { invoiceStatus: record.status }, elementAvailability: { 'cancel-invoice-button': record.status !== 'Paid' } };
-    return { route: route === '/invoices' ? route : null, elementAvailability: {} };
-  },
+  getPageContext: pageContext,
   model: live ? liveModel : scripted,
   // Synthetic-only diagnostic: no raw prompts, replies, keys or customer data.
   onEvent: event => { if (live && event.type === 'model_error') console.log('guide model error:', event.category); if (live && ['answered','blocked'].includes(event.type)) console.log('guide result:', event.status, event.handoff ?? '-', (event.trace ?? []).map(t => t.startsWith('unsupported source') ? 'unsupported source' : t.startsWith('unknown screen source') ? 'unknown screen source' : t.startsWith('invalid reply shape') ? 'invalid reply shape' : t.startsWith('blocked') ? 'blocked' : ['unparseable model output','model said unknown','no sources','empty answer','invalid status'].includes(t) ? t : 'other').join(',')); },
@@ -92,7 +122,7 @@ if (process.env.GUIDE_PLAYGROUND_DIR) {
     model:{call:async input=>{ if (calls>=budget) throw Error('Playground call budget exhausted'); calls++; return invoke(input); }} });
 }
 const agent = playground ? createAgUiHandler({ guide:playground.guide, getGuideContext:playground.getGuideContext, projectDiagnostics:playground.projectDiagnostics })
-  : createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: projectDemoGuidance });
+  : createAgUiHandler({ guide, getGuideContext: async (_request, hint) => ({ route: hint ?? '/invoices' }), projectGuidance: policy.project });
 const runtime = new CopilotRuntime({
   agents: { default: new HttpAgent({ url: base + '/internal/guide-agent', headers: { Authorization: 'Bearer ' + token } }) },
   runner: new InMemoryAgentRunner(),
@@ -109,7 +139,7 @@ const server = createServer(async (req, res) => {
     const path = new URL(req.url, base).pathname;
     if (path === '/api/playground/config') { if (!playground || req.method!=='GET') { res.writeHead(404).end(); return; } res.writeHead(200, {'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(playground.config)); return; }
     if (path === '/health') { res.writeHead(200).end('ok'); return; }
-    if (path !== '/internal/guide-agent' && path !== '/api/copilotkit' && !path.startsWith('/api/copilotkit/')) { res.writeHead(404).end(); return; }
+    if (path !== '/api/guidance/authorize' && path !== '/internal/guide-agent' && path !== '/api/copilotkit' && !path.startsWith('/api/copilotkit/')) { res.writeHead(404).end(); return; }
     if (path === '/internal/guide-agent' && req.headers.authorization !== 'Bearer ' + token) { res.writeHead(401).end(); return; }
     const chunks = [];
     let size = 0;
@@ -122,7 +152,34 @@ const server = createServer(async (req, res) => {
     for (const [key, value] of Object.entries(req.headers)) if (value != null) headers.set(key, Array.isArray(value) ? value.join(', ') : value);
     const body = ['GET','HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
     const request = new Request(base + req.url, { method: req.method, headers, body });
-    const response = await (path === '/internal/guide-agent' ? agent(request) : handler(request));
+    let response;
+    if (path === '/api/guidance/authorize') {
+      if (playground || req.method !== 'POST' || !allowedOrigins.has(req.headers.origin)) {
+        res.writeHead(403).end();
+        return;
+      }
+      let input;
+      try {
+        input = await request.json();
+      } catch {
+        res.writeHead(400).end();
+        return;
+      }
+      // Fixed local test identity only. Do not accept role, plan, or record
+      // parameters from the browser. The host looks up the actual record.
+      const grant = policy.authorize({
+        id: input?.id,
+        path: input?.path,
+        user: basic,
+        context: pageContext({ user: basic, route: input?.path }),
+      });
+      response = new Response(JSON.stringify(grant), {
+        status: grant ? 200 : 403,
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+    } else {
+      response = await (path === '/internal/guide-agent' ? agent(request) : handler(request));
+    }
     res.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(res);
     else res.end();
