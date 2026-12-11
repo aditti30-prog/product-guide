@@ -21,7 +21,7 @@ function nameOf(el) {
     if(nodes.some(x=>!x))return '';
     return normalize(nodes.map(x=>x.textContent).join(' '));
   }
-  return normalize(el.getAttribute('aria-label')??(el.labels?.length?[...el.labels].map(x=>x.textContent).join(' '):el.tagName==='INPUT'?el.value:el.textContent));
+  return normalize(el.getAttribute('aria-label')??(el.labels?.length?[...el.labels].map(x=>x.textContent).join(' '):el.tagName==='INPUT'?(['button','submit','reset'].includes(el.type)?el.value:''):el.textContent));
 }
 export function inspectTarget(anchor,root=document) {
   if(!anchor||anchor.proposed)return {state:'unconfigured',target:null};
@@ -86,24 +86,25 @@ export function watchGuidance({step,authorize,onState,subscribeContext,root=docu
   let stopped=false,frame=null,timer=null,deadline=null,request=null,anchor=null,permittedUntil=0,confirmedTarget=null,overlay=null,bubble=null,lastState=null,revision=0,observedTarget=null;
   const events=['scroll','resize','popstate','transitionend','animationend'];
   function state(s){if(lastState!==s){lastState=s;onState(s);}}
+  function pendingDeadline(){if(deadline===null)deadline=win.setTimeout(()=>{deadline=null;if(lastState!=='visible')fail(lastState==='checking'?'error':lastState??'missing');},waitMs);}
   function remove(){overlay?.remove();bubble?.remove();overlay=null;bubble=null;}
   function stop(){if(stopped)return;stopped=true;revision++;request?.abort();request=null;observer.disconnect();resize.disconnect();unsubscribe?.();for(const e of events)win.removeEventListener(e,schedule,true);if(frame!==null)win.cancelAnimationFrame(frame);win.clearTimeout(timer);win.clearTimeout(deadline);remove();}
   function fail(s){stop();state(s);}
   function schedule(){if(!stopped&&frame===null)frame=win.requestAnimationFrame(check);}
   function paint(result){
-    if(!overlay){overlay=doc.createElement('div');overlay.className='pg-highlight';overlay.setAttribute('aria-hidden','true');doc.body.append(overlay);}
-    if(!bubble){bubble=doc.createElement('div');bubble.className='pg-guidance-bubble';bubble.textContent=step.label;bubble.setAttribute('aria-hidden','true');doc.body.append(bubble);}
+    if(!overlay?.isConnected){overlay=doc.createElement('div');overlay.className='pg-highlight';overlay.setAttribute('aria-hidden','true');doc.body.append(overlay);}
+    if(!bubble?.isConnected){bubble=doc.createElement('div');bubble.className='pg-guidance-bubble';bubble.textContent=step.label;bubble.setAttribute('aria-hidden','true');doc.body.append(bubble);}
     for(const key of ['left','top','width','height']){const value=result.rect[key]+'px';if(overlay.style[key]!==value)overlay.style[key]=value;}
     const b=bubble.getBoundingClientRect(),pos=bubblePosition(result.rect,b.width,b.height,{width:win.innerWidth,height:win.innerHeight},obstacles());
     const visibility=pos?'visible':'hidden';if(bubble.style.visibility!==visibility)bubble.style.visibility=visibility;
     if(pos)for(const key of ['left','top']){const v=pos[key]+'px';if(bubble.style[key]!==v)bubble.style[key]=v;}
-    state('visible');
+    win.clearTimeout(deadline);deadline=null;state('visible');
   }
   async function verify(expectedTarget=null){
     if(stopped||request)return;
-    remove();state('checking');
+    remove();state('checking');pendingDeadline();
     const version=++revision,controller=new AbortController();request=controller;
-    const timeout=win.setTimeout(()=>controller.abort(),5000);
+    const timeout=win.setTimeout(()=>{if(!stopped&&version===revision){controller.abort();fail('error');}},5000);
     try{
       const grant=await authorize(step,controller.signal);
       if(stopped||version!==revision)return;
@@ -129,7 +130,7 @@ export function watchGuidance({step,authorize,onState,subscribeContext,root=docu
     if(!anchor||Date.now()>=permittedUntil){verify();return;}
     const result=inspectTarget(anchor,root);
     if(result.target!==observedTarget){if(observedTarget)resize.unobserve(observedTarget);observedTarget=result.target;if(observedTarget)resize.observe(observedTarget);}
-    if(result.state!=='visible'){remove();confirmedTarget=null;state(result.state);return;}
+    if(result.state!=='visible'){remove();confirmedTarget=null;state(result.state);pendingDeadline();return;}
     if(result.target!==confirmedTarget){verify(result.target);return;}
     paint(result);
   }
@@ -142,7 +143,6 @@ export function watchGuidance({step,authorize,onState,subscribeContext,root=docu
   resize.observe(doc.documentElement);
   for(const e of events)win.addEventListener(e,schedule,true);
   // Bound pending discovery, but an actively displayed target may continue until dismissed.
-  deadline=win.setTimeout(()=>{if(lastState!=='visible')fail(lastState==='checking'?'error':lastState??'missing');},waitMs);
   verify();
   return stop;
 }

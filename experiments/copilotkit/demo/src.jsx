@@ -23,9 +23,10 @@ const authorize=async(step,signal)=>{
 function Guidance({path}) {
   const {agent}=useAgent({agentId:'default'});
   const [guidance,setGuidance]=useState(null),[index,setIndex]=useState(0),[notice,setNotice]=useState(''),[active,setActive]=useState(false),[observed,setObserved]=useState(false);
-  const dispose=useRef(null),runPath=useRef(null),epoch=useRef(0);
+  const dispose=useRef(null),runPath=useRef(null),epoch=useRef(0),observedRef=useRef(false),sequence=useRef(null);
+  const markObserved=v=>{observedRef.current=v;setObserved(v);};
   const stop=()=>{dispose.current?.();dispose.current=null;};
-  const reset=()=>{stop();setGuidance(null);setIndex(0);setNotice('');setActive(false);setObserved(false);};
+  const reset=()=>{stop();runPath.current=null;sequence.current=null;setGuidance(null);setIndex(0);setNotice('');setActive(false);markObserved(false);};
   useEffect(()=>{
     if(!agent)return;
     const sub=agent.subscribe({
@@ -36,32 +37,40 @@ function Guidance({path}) {
       onRunFailed:reset
     });
     const invalidate=()=>{epoch.current++;runPath.current=null;};
-    window.addEventListener('popstate',invalidate);
-    const unsub=subscribeContext(()=>{invalidate();setObserved(false);});
-    return()=>{sub.unsubscribe();window.removeEventListener('popstate',invalidate);unsub();stop();};
+    const routeChanged=()=>{
+      invalidate();stop();setActive(false);
+      const s=sequence.current,to=window.location.pathname;
+      if(!s)return;
+      // A previously observed step may be acknowledged after the customer manually
+      // follows it to exactly the next approved screen. Never auto-complete it.
+      const preserve=observedRef.current&&s.step?.path!==to&&s.next?.path===to;
+      markObserved(preserve);
+      if(to!==s.step?.path&&to!==s.previous?.path&&to!==s.next?.path&&to!==s.link?.path)reset();
+    };
+    window.addEventListener('popstate',routeChanged);
+    const unsub=subscribeContext(()=>{invalidate();markObserved(false);});
+    return()=>{sub.unsubscribe();window.removeEventListener('popstate',routeChanged);unsub();stop();};
   },[agent]);
   const step=guidance?.highlights?.[index];
   const previous=guidance?.highlights?.[index-1];
   const next=guidance?.highlights?.[index+1];
+  useEffect(()=>{sequence.current=guidance?{step,previous,next,link:guidance.navigation}:null;},[guidance,index]);
   useEffect(()=>{
     if(agent)agent.setState({...agent.state,productGuideRoute:path});
-    stop();setActive(false);if(path!==next?.path)setObserved(false);setNotice('');
-    // A task can survive the intended transition only. Unrelated routes and another
-    // record invalidate the entire sequence. No sessionStorage or reload persistence.
-    if(guidance&&path!==step?.path&&path!==previous?.path&&path!==next?.path&&path!==guidance.navigation?.path)reset();
+    setNotice('');
   },[path,agent]);
   useEffect(()=>()=>stop(),[]);
   function highlight(){
     if(!step||path!==step.path)return;
-    stop();setObserved(false);setActive(true);
+    stop();markObserved(false);setActive(true);
     dispose.current=watchGuidance({step,authorize,subscribeContext,onState:s=>{
-      setNotice(guidanceNotice(s));setObserved(s==='visible');
+      setNotice(guidanceNotice(s));markObserved(s==='visible');
       if(['denied','error','route'].includes(s))setActive(false);
     },obstacles:()=>[...document.querySelectorAll('.guide-actions')].map(el=>el.getBoundingClientRect())});
   }
   function advance(){
-    if(!observed)return;
-    stop();setActive(false);setObserved(false);setNotice('');
+    if(!observedRef.current)return;
+    stop();setActive(false);markObserved(false);setNotice('');
     if(index+1>=guidance.highlights.length){setGuidance(null);setNotice('Guidance completed by you.');return;}
     setIndex(i=>i+1);
   }
@@ -76,7 +85,7 @@ function Guidance({path}) {
       {multi&&<button type="button" disabled={!observed} onClick={advance}>{index+1===guidance.highlights.length?'Finish guidance':'I completed this step — Next'}</button>}
     </>}
     {link&&<a href={link.path} onClick={e=>{e.preventDefault();navigate(link.path)}}>Open {link.label}</a>}
-    {active&&<button type="button" onClick={()=>{stop();setActive(false);setObserved(false);setNotice('Highlight stopped.')}}>Stop highlighting</button>}
+    {active&&<button type="button" onClick={()=>{stop();setActive(false);markObserved(false);setNotice('Highlight stopped.')}}>Stop highlighting</button>}
     <button type="button" onClick={reset}>Dismiss guidance</button>
     <p role="status">{notice}</p>
   </aside>;

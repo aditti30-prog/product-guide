@@ -159,11 +159,11 @@ test('guide can walk an approved three-step task across routes and a conditional
   await expect(page.getByText('Step 1 of 3: View invoice')).toBeVisible();
   await page.getByRole('button',{name:'Show me where: View invoice'}).click();
   await expectHighlight(page,page.locator('[data-guide-id="view-invoice"]'));
-  await page.getByRole('button',{name:'I completed this step — Next'}).click();
-  await expect(page).toHaveURL(/\/invoices$/);
-  await expect(page.getByText('Step 2 of 3: Details')).toBeVisible();
-  await page.getByRole('link',{name:'Open step screen'}).click();
+  await page.locator('[data-guide-id="view-invoice"]').click();
   await expect(page).toHaveURL(/\/invoices\/42\/edit$/);
+  await expect(page.getByText('Step 1 of 3: View invoice')).toBeVisible();
+  await page.getByRole('button',{name:'I completed this step — Next'}).click();
+  await expect(page.getByText('Step 2 of 3: Details')).toBeVisible();
   await page.getByRole('button',{name:'Show me where: Details'}).click();
   await expectHighlight(page,page.getByRole('button',{name:'Details',exact:true}));
   await page.getByRole('button',{name:'Details',exact:true}).click();
@@ -201,4 +201,22 @@ test('placement stays in viewport and avoids target, and all observers dispose o
   await page.getByRole('button',{name:'Dismiss guidance'}).click();
   await target.evaluate(el=>{el.style.top='10px';});
   await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+
+test('moving to an unexpected record invalidates the whole sequence',async({page})=>{
+  await ask(page,'How do I review invoice details?',/Open the sample invoice, select Details/i);
+  await page.getByRole('button',{name:'Show me where: View invoice'}).click();
+  await expectHighlight(page,page.locator('[data-guide-id="view-invoice"]'));
+  await page.getByRole('link',{name:'INV-002'}).click();
+  await expect(page).toHaveURL(/\/invoices\/43\/edit$/);
+  await expect(page.getByRole('complementary',{name:'Product Guide suggestions'})).toHaveCount(0);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+test('no authorization for paid, wrong-route, unknown or forged element ids',async({request})=>{
+  const headers={origin:'http://127.0.0.1:5173'};
+  for(const data of [{id:'cancel-invoice-button',path:'/invoices/43/edit'},{id:'create-invoice-button',path:'/invoices/42/edit'},{id:'recurring-invoice-toggle',path:'/invoices/42/edit',role:'admin',entitlements:['recurring-invoices']},{id:'risk-override',path:'/admin/risk-queue'}]){
+    expect((await request.post('/api/guidance/authorize',{headers,data})).status()).toBe(403);
+  }
+  expect((await request.post('/api/guidance/authorize',{data:{id:'create-invoice-button',path:'/invoices'}})).status()).toBe(403);
+  expect((await request.post('/api/guidance/authorize',{headers,data:{id:'create-invoice-button',path:'/invoices'}})).ok()).toBeTruthy();
 });
