@@ -31,7 +31,7 @@ Updated 2026-12-11. This is an engineering plan, not a production readiness clai
 
 ## Current increment
 
-P0 guidance candidate: generic approved-map policy, explicit target states, delayed discovery and re-discovery, authorization lease and host context invalidation, adjacent bubble placement, manual cross-route sequence, and browser regression expansion. Review and verify in the candidate PR before merging. No Usertour implementation copied; no new dependency; no production readiness claim.
+P0 guidance candidate (PR #18, review follow-ups address deferred record binding, hard expiry, cancellation and readability): generic approved-map policy, explicit target states, delayed discovery and re-discovery, authorization lease and host context invalidation, adjacent bubble placement, manual cross-route sequence, and browser regression expansion. Review and verify in the candidate PR before merging. No Usertour implementation copied; no new dependency; no production readiness claim.
 
 Standalone playground: approved-map loader, synthetic scenario contract, existing runtime and CopilotKit popup, explicit developer diagnostics. Merged in [PR #16](https://github.com/aditti30-prog/product-guide/pull/16) at `95cec0a`. Candidate verification: [84/84 Node 18/22 regressions](https://github.com/aditti30-prog/product-guide/actions/runs/48678485458), [11/11 dashboard browser tests and 1/1 playground browser test](https://github.com/aditti30-prog/product-guide/actions/runs/48678485336). Public users can run the sample without a model key or test their own approved map locally. No target deployment or private files in this repository. Independent SaaS discovery and live answer-quality testing remain outstanding.
 

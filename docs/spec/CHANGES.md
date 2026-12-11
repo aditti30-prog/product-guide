@@ -8,6 +8,8 @@ This log records every decision and change to the specification, why it was made
 
 Reuses the existing validated answer/transport, adds canonical concrete step paths, fresh host authorization and generic approved anchors, target lifecycle/geometry checks and explicit user-controlled step progression. No model-driven selectors or application actions. Reference demo only; no private data, new paid calls or third-party implementation copied.
 
+Review follow-ups: deferred cross-route steps bind only to a freshly authorized current record; the demo has no default record ID. Hard lease expiry and cancellation are separate from renewal, and replacements invalidate old grants even during renewal. Security-critical code reformatted and additional race/route regressions added.
+
 Review fixes: lease renewal now re-authorizes in the background without removing an active highlight or announcing a status change (it previously blinked and told screen-reader users the option was unavailable every 2 s); only target states carry the "not visible" prefix; default lease 20 s, with host context events as the immediate invalidation path; `@product-guide/server/guidance` exported with types.
 
 ---

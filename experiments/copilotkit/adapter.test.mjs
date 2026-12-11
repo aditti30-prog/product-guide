@@ -90,7 +90,7 @@ test('guidance projection emits only host-allowlisted metadata, never raw select
   const guide = make({ status: 'answered', answer: 'Select New invoice.', sources: ['create-invoice-button'], steps: { type: 'element', id: 'create-invoice-button' } });
   const response = await createAgUiHandler({ guide, projectGuidance: projectDemoGuidance })(request({ messages: [{ role: 'user', content: 'new invoice' }] }));
   const event = (await events(response)).find(e => e.type === 'CUSTOM');
-  assert.deepEqual(event.value.highlights, [{ id: 'create-invoice-button', label: 'New invoice', path:'/invoices' }]);
+  assert.deepEqual(event.value.highlights, [{ id: 'create-invoice-button', label: 'New invoice', route: '/invoices', path: '/invoices' }]);
   assert.equal(event.value.navigation, null);
   assert.equal(projectDemoGuidance({ steps: [{ elementId: 'risk-override', route: '/admin/risk-queue' }], link: { path: '//evil.example' } }), null);
   assert.equal(projectDemoGuidance({ steps: [{ elementId: '__proto__', route: '/invoices' }], link: { path: '__proto__' } }), null);

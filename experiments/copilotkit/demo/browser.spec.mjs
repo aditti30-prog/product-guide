@@ -66,14 +66,12 @@ test('disabled or hidden target is not highlighted', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'not visible or available' })).toBeVisible();
   await expect(page.locator('.pg-highlight')).toHaveCount(0);
 });
-test('approved dynamic page link resolves to server-owned record and navigates only on click', async ({ page }) => {
+test('dynamic page links require a record resolved by the host, never a default record', async ({ page }) => {
   await ask(page, 'Where can I edit invoice?', /Open the edit invoice page/i);
-  const link = page.getByRole('link', { name: 'Open Edit invoice' });
-  await expect(link).toHaveAttribute('href', '/invoices/42/edit');
+  await expect(page.getByRole('link', { name: 'Open Edit invoice' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/invoices$/);
-  await link.click();
-  await expect(page).toHaveURL(/\/invoices\/42\/edit$/);
-  await expect(page.getByRole('heading', { name: 'Edit invoice' })).toBeVisible();
+  await ask(page, 'Where can I edit invoice?', /Open the edit invoice page/i, '/invoices/43/edit');
+  await expect(page.getByRole('link', { name: 'Open Edit invoice' })).toHaveAttribute('href', '/invoices/43/edit');
 });
 
 test('record state changes actual available guidance in the same role and plan', async ({ page }) => {
@@ -236,10 +234,91 @@ test('lease renewal re-authorizes in the background without flicker or status ch
     new MutationObserver(records=>{for(const r of records)for(const n of r.removedNodes)if(n.classList?.contains('pg-highlight'))window.pgChanges.push('overlay removed');}).observe(document.body,{childList:true});
     for(const el of document.querySelectorAll('[role=status]'))new MutationObserver(()=>window.pgChanges.push('status: '+el.textContent)).observe(el,{childList:true,characterData:true,subtree:true});
   });
-  await page.clock.fastForward(21_000);
+  await page.clock.fastForward(15_500);
   await expect.poll(()=>checks).toBeGreaterThan(before);
   await expectHighlight(page,target);
   expect(await page.evaluate(()=>window.pgChanges)).toEqual([]);
   await page.getByRole('button',{name:'Dismiss guidance'}).click();
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+
+test('advance before opening a record resolves the deferred step and pins the selected record', async ({ page }) => {
+  await ask(page, 'How do I review invoice details?', /Open the sample invoice, select Details/i);
+  await page.getByRole('button', { name: 'Show me where: View invoice' }).click();
+  await expectHighlight(page, page.locator('[data-guide-id="view-invoice"]'));
+  await page.getByRole('button', { name: 'I completed this step — Next' }).click();
+  await expect(page.getByText('Open the relevant record in the app to continue.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open step screen' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'INV-001' }).click();
+  await expect(page.getByRole('button', { name: 'Show me where: Details' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show me where: Details' }).click();
+  await expectHighlight(page, page.getByRole('button', { name: 'Details', exact: true }));
+  await page.evaluate(() => {
+    history.pushState(null, '', '/invoices/43/edit');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('complementary', { name: 'Product Guide suggestions' })).toHaveCount(0);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+
+test('deferred transition denied by server never binds a record', async ({ page }) => {
+  await ask(page, 'How do I review invoice details?', /Open the sample invoice, select Details/i);
+  await page.getByRole('button', { name: 'Show me where: View invoice' }).click();
+  await expectHighlight(page, page.locator('[data-guide-id="view-invoice"]'));
+  await page.route('**/api/guidance/authorize', route => route.fulfill({ status: 403, body: 'null' }));
+  await page.getByRole('link', { name: 'INV-001' }).click();
+  await expect(page.getByRole('complementary', { name: 'Product Guide suggestions' })).toHaveCount(0);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+});
+
+test('replacement during background renewal revokes old overlay until a fresh grant', async ({ page }) => {
+  await page.clock.install();
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  let calls = 0;
+  let releaseRenewal;
+  let releaseReplacement;
+  const renewalGate = new Promise(resolve => { releaseRenewal = resolve; });
+  const replacementGate = new Promise(resolve => { releaseReplacement = resolve; });
+  await page.route('**/api/guidance/authorize', async route => {
+    const call = ++calls;
+    if (call === 2) await renewalGate;
+    if (call === 3) await replacementGate;
+    try { await route.continue(); } catch {}
+  });
+  const target = page.getByTestId('new-invoice');
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expectHighlight(page, target);
+  await page.clock.fastForward(15_500);
+  await expect.poll(() => calls).toBe(2);
+  await expectHighlight(page, target);
+  await target.evaluate(element => element.replaceWith(element.cloneNode(true)));
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  await expect.poll(() => calls).toBe(3);
+  releaseRenewal();
+  await expect(page.locator('.pg-highlight')).toHaveCount(0);
+  releaseReplacement();
+  await expectHighlight(page, target);
+});
+
+test('a hung renewal cannot extend the original hard authorization expiry', async ({ page }) => {
+  await page.clock.install();
+  await ask(page, 'Where is New invoice?', /Select New invoice on the Invoices page/i);
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/guidance/authorize', async route => {
+    if (++calls > 1) await gate;
+    try { await route.continue(); } catch {}
+  });
+  const target = page.getByTestId('new-invoice');
+  await page.getByRole('button', { name: 'Show me where: New invoice' }).click();
+  await expectHighlight(page, target);
+  await page.clock.fastForward(15_500);
+  await expect.poll(() => calls).toBe(2);
+  await expectHighlight(page, target);
+  await page.clock.fastForward(5_000);
+  await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Could not verify guidance' })).toBeVisible();
+  release();
   await expect(page.locator('.pg-highlight,.pg-guidance-bubble')).toHaveCount(0);
 });
