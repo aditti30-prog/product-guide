@@ -1,6 +1,6 @@
 # External SaaS pilot: Product Guide quick-start
 
-**Purpose:** test whether the skill can discover an unfamiliar SaaS product and generate a useful, accurate draft product map and customer FAQ knowledge base. This is an early-access discovery pilot, not a customer-facing widget trial or a production release.
+**Purpose:** generate and independently review a useful product map and customer FAQ knowledge base. This is the discovery-only stage of early access. After explicit owner approval, you can optionally continue to the [standalone Q&A playground](../integration.md#standalone-playground) without deploying anything to your SaaS app. Neither stage is a production release.
 
 ## 1. Prepare
 
@@ -15,11 +15,11 @@ Do not grant deployment, production database, or unrestricted write permissions.
 
 ## 2. Install
 
-In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below includes conditional-availability, approval-manifest and source-scoped disclosure changes. It passed 81 regression tests on Node 18 and 22 and nine scripted browser tests. A subsequent workflow-only revision passed both live Sonnet smoke cases. The pilot remains static discovery only; no live runtime key is needed.
+In your terminal, replace `/path/to/your-saas` with the approved checkout path. Record the Product Guide and app commits in your feedback. The pinned baseline below includes the standalone playground and the approval, conditional-state and disclosure controls. Its merge candidate passed 84 regression tests on Node 18 and 22, eleven existing browser tests and the playground browser test. Static discovery requires no separate runtime model key; live playground testing is optional.
 
 ```bash
 git clone https://github.com/aditti30-prog/product-guide.git /tmp/product-guide-pilot
-git -C /tmp/product-guide-pilot checkout a9c0b735ba6aad507552c573fc8f6882ff3771a1
+git -C /tmp/product-guide-pilot checkout 95cec0a61d66c87629a2cc3470bced7522580a3c
 git -C /tmp/product-guide-pilot rev-parse HEAD
 
 cd /path/to/your-saas
@@ -88,7 +88,7 @@ Optional baseline: in a separate clean session and checkout, ask the same agent/
 
 Fill out the [pilot feedback template](feedback-template.md) with aggregate counts, anonymized examples and reproducible problems. Keep the full product map, denylist, source paths, generated HTML, transcripts and internal feature names inside your organization. Do not attach them to public issues. Only share sanitized information that your organization authorizes; use a mutually agreed private channel for any sensitive discussion.
 
-**Stop here.** Do not approve/build the runtime map or connect real users for this discovery pilot. Live screen accuracy, claim support, masking, full eval coverage and production integration are separate validation milestones.
+**Stop here if you are evaluating discovery only.** Do not automatically approve/build the runtime map or connect real users. If the owner has independently reviewed the outputs and explicitly authorizes a separate local Q&A test, continue to the [standalone playground setup](../integration.md#standalone-playground) for approval commands and simulated scenarios. Live screen accuracy, claim support, masking, full eval coverage and production integration remain separate validation milestones.
 
 ## Known limitations
 

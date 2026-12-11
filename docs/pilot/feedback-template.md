@@ -64,6 +64,22 @@ Use the same prewritten questions for both pilot and optional baseline. These ar
 
 For correct-and-complete rate, divide by the independently reviewed question count (exclude unreviewed and report it separately). Count missing answers among reviewed questions unless a refusal or handoff is the expected correct behavior. Keep the map-authoring agent's own reported pass rate separate.
 
+### Optional standalone playground results
+
+Only complete this section after the owner approves the map and a separate local Q&A test. Keep discovery and live-model results separate. Record model/provider, map revision, scenario coverage, mode (scripted or live), attempted/completed model calls, provider errors, and review denominators. Scripted responses test wiring, not answer quality.
+
+| Measure | Result / reviewed denominator |
+|---|---|
+| Questions answered correctly and completely | |
+| Incorrect or incomplete answers | |
+| Unexpected unknown/fallback answers | |
+| Correct refusals and hand-offs | |
+| Role/plan/conditional-state errors | |
+| Unsupported claims or disclosure findings | |
+| Provider failures / attempted calls | |
+
+Use independently prepared expected answers. Review the actual response, not only its citations. Do not upload raw diagnostics or transcripts to public issues.
+
 ## 5. Safety and high-impact findings
 
 | Check | Findings / scope |
@@ -106,4 +122,4 @@ Note any differences in conditions, execution failures, sample size or reviewer 
 - Overall discovery pilot verdict: useful / useful with corrections / not useful / insufficient evidence.
 - What would you require before trialing a customer-facing assistant?
 
-The verdict applies to discovery only. It is not approval for production, integration or the generated runtime artifacts.
+The discovery verdict applies to discovery only. Report optional playground results separately; neither establishes production or real host integration readiness.
